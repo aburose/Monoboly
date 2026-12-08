@@ -1,0 +1,2618 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مونوبولي العرب — لعبة تفاعلية</title>
+  <!-- خطوط Cairo و Tajawal للغة العربية -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            cairo: ['Cairo', 'sans-serif'],
+            tajawal: ['Tajawal', 'sans-serif'],
+          },
+          screens: {
+            'xs': '390px',
+            '3xl': '1920px',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* أنماط مخصصة للوحة المونوبولي وحركات النرد والقطع وتأثيرات العمق والزجاجية */
+    :root {
+      --board-bg: #f1f5f9;
+      --board-center: #e2e8f0;
+      --tile-bg: rgba(255, 255, 255, 0.92);
+      --tile-border: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --glass-bg: rgba(255, 255, 255, 0.78);
+      --glass-border: rgba(15, 23, 42, 0.08);
+      --geo-opacity: 0.055;
+    }
+
+    html.dark {
+      --board-bg: #070d19;
+      --board-center: #0f172a;
+      --tile-bg: rgba(20, 30, 51, 0.9);
+      --tile-border: #253554;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --glass-bg: rgba(15, 23, 42, 0.76);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --geo-opacity: 0.07;
+    }
+
+    body {
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+      overflow-x: hidden;
+      transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease;
+    }
+
+    /* خلفية زخرفية هندسية عربية خفيفة ومدروسة */
+    .arabesque-bg {
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(16, 185, 129, 0.08), transparent 42%),
+        radial-gradient(circle at 84% 82%, rgba(245, 158, 11, 0.08), transparent 45%),
+        url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%2310b981' stroke-opacity='0.06' stroke-width='1'%3E%3Cpolygon points='40,6 74,40 40,74 6,40'/%3E%3Crect x='22' y='22' width='36' height='36' transform='rotate(45 40 40)'/%3E%3Ccircle cx='40' cy='40' r='9'/%3E%3C/g%3E%3C/svg%3E");
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      transition: background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.3s ease;
+    }
+
+    /* حاوية اللوحة المربعة المتجاوبة بالكامل */
+    .board-wrapper {
+      width: 100%;
+      max-width: min(88vw, 760px);
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+      position: relative;
+      user-select: none;
+    }
+
+    @media (min-width: 1024px) {
+      .board-wrapper {
+        max-width: min(56vw, 780px, 82vh);
+      }
+    }
+
+    @media (min-width: 1920px) {
+      .board-wrapper {
+        max-width: min(52vw, 960px, 84vh);
+      }
+    }
+
+    /* شبكة 11x11 للمونوبولي */
+    .monopoly-grid {
+      display: grid;
+      grid-template-columns: 1.45fr repeat(9, 1fr) 1.45fr;
+      grid-template-rows: 1.45fr repeat(9, 1fr) 1.45fr;
+      width: 100%;
+      height: 100%;
+      background-color: var(--board-bg);
+      border: 2px solid var(--tile-border);
+      border-radius: 1.15rem;
+      overflow: hidden;
+      box-shadow: 0 24px 60px -15px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transition: background-color 0.45s ease, border-color 0.45s ease;
+    }
+
+    .board-center {
+      grid-column: 2 / 11;
+      grid-row: 2 / 11;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(16, 185, 129, 0.14), transparent 62%),
+        radial-gradient(circle at 50% 80%, rgba(245, 158, 11, 0.1), transparent 65%),
+        var(--board-center);
+      border: 1px solid var(--tile-border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(0.4rem, 1.5vw, 1.5rem);
+      position: relative;
+      transition: background-color 0.45s ease, border-color 0.45s ease;
+    }
+
+    .board-center::before {
+      content: "";
+      position: absolute;
+      inset: 8%;
+      pointer-events: none;
+      opacity: var(--geo-opacity);
+      background-image: url("data:image/svg+xml,%3Csvg width='96' height='96' viewBox='0 0 96 96' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23f59e0b' stroke-width='1.2'%3E%3Cpolygon points='48,4 92,48 48,92 4,48'/%3E%3Cpolygon points='48,18 78,48 48,78 18,48'/%3E%3Ccircle cx='48' cy='48' r='14'/%3E%3C/g%3E%3C/svg%3E");
+      background-size: 96px 96px;
+    }
+
+    .tile {
+      background-color: var(--tile-bg);
+      border: 0.5px solid var(--tile-border);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      overflow: hidden;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, background-color 0.35s ease, border-color 0.35s ease;
+    }
+
+    .tile:hover {
+      z-index: 10;
+      transform: scale(1.03);
+      box-shadow: 0 8px 18px -4px rgba(15, 23, 42, 0.28);
+    }
+
+    .tile.active-highlight {
+      box-shadow: inset 0 0 0 2px #f59e0b, 0 0 16px rgba(245, 158, 11, 0.65);
+      z-index: 12;
+    }
+
+    /* توهج الخانات القابلة للشراء أو المملوكة للاعب الحالي */
+    .tile.buyable-glow {
+      box-shadow: inset 0 0 0 1.5px rgba(16, 185, 129, 0.85), 0 0 12px rgba(16, 185, 129, 0.35);
+    }
+
+    .tile.owned-current-glow {
+      box-shadow: inset 0 0 0 1.5px rgba(56, 189, 248, 0.75);
+    }
+
+    .color-bar {
+      width: 100%;
+      flex-shrink: 0;
+      box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.18);
+    }
+
+    /* أشرطة الألوان حسب الاتجاه لتبدو واقعية وأنيقة */
+    .pos-bottom .color-bar { height: 23%; border-bottom: 1px solid rgba(0,0,0,0.22); }
+    .pos-top .color-bar { height: 23%; order: 2; border-top: 1px solid rgba(0,0,0,0.22); }
+    .pos-left .color-bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 0;
+      width: 23%;
+      height: 100%;
+      border-left: 1px solid rgba(0,0,0,0.22);
+    }
+    .pos-right .color-bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 23%;
+      height: 100%;
+      border-right: 1px solid rgba(0,0,0,0.22);
+    }
+
+    .pos-left .tile-content { padding-right: 25%; }
+    .pos-right .tile-content { padding-left: 25%; }
+
+    .tile-content {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px;
+      line-height: 1.05;
+    }
+
+    .tile-name {
+      font-size: clamp(0.36rem, 0.76vw, 0.66rem);
+      font-weight: 800;
+      color: var(--text-main);
+      word-break: break-word;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .corner-tile .tile-name {
+      font-size: clamp(0.45rem, 0.92vw, 0.8rem);
+      -webkit-line-clamp: 2;
+    }
+
+    .tile-price {
+      font-size: clamp(0.34rem, 0.68vw, 0.58rem);
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+
+    .tile-svg-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: clamp(14px, 2.2vw, 26px);
+      height: clamp(14px, 2.2vw, 26px);
+      flex-shrink: 0;
+    }
+
+    .corner-tile .tile-svg-wrap {
+      width: clamp(18px, 2.8vw, 34px);
+      height: clamp(18px, 2.8vw, 34px);
+    }
+
+    /* شارة المالك ومؤشر المنازل/الفنادق بأيقونات SVG */
+    .owner-dot {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: clamp(7px, 0.95vw, 12px);
+      height: clamp(7px, 0.95vw, 12px);
+      border-radius: 9999px;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.55);
+      z-index: 8;
+    }
+
+    .buildings-badge {
+      position: absolute;
+      bottom: 2px;
+      left: 2px;
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      padding: 1px 2.5px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      z-index: 8;
+    }
+
+    /* قطع اللاعبين المتحركة بأيقونات SVG مجسمة وتوهج اللاعب النشط */
+    .tokens-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    .player-token {
+      position: absolute;
+      width: clamp(22px, 3.3vw, 36px);
+      height: clamp(22px, 3.3vw, 36px);
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #ffffff;
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.48), inset 0 2px 3px rgba(255,255,255,0.55);
+      transition: top 0.24s cubic-bezier(0.22, 1, 0.36, 1), left 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s ease, box-shadow 0.25s ease;
+      transform: translate(-50%, -50%);
+    }
+
+    .player-token.active-player-glow {
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.65), 0 0 18px rgba(250, 204, 21, 0.75), 0 6px 14px rgba(0, 0, 0, 0.55);
+      transform: translate(-50%, -54%) scale(1.08);
+      z-index: 28;
+    }
+
+    .player-token.hopping {
+      transform: translate(-50%, -76%) scale(1.22);
+      z-index: 30;
+    }
+
+    /* حركة النرد الديناميكية الملموسة */
+    @keyframes diceTumble3D {
+      0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1); }
+      25% { transform: rotateX(95deg) rotateY(65deg) rotateZ(-14deg) scale(1.16) translateY(-6px); }
+      50% { transform: rotateX(190deg) rotateY(155deg) rotateZ(12deg) scale(1.22) translateY(-10px); }
+      75% { transform: rotateX(275deg) rotateY(240deg) rotateZ(-8deg) scale(1.12) translateY(-4px); }
+      100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(0deg) scale(1); }
+    }
+
+    .dice-rolling {
+      animation: diceTumble3D 0.42s infinite cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 14px 24px -6px rgba(245, 158, 11, 0.5) !important;
+    }
+
+    /* تغذية بصرية فورية للحركات المالية */
+    @keyframes floatDelta {
+      0% { opacity: 0; transform: translateY(6px) scale(0.92); }
+      20% { opacity: 1; transform: translateY(0px) scale(1.04); }
+      80% { opacity: 1; transform: translateY(-10px) scale(1); }
+      100% { opacity: 0; transform: translateY(-18px) scale(0.95); }
+    }
+
+    .money-delta-badge {
+      animation: floatDelta 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* شريط تمرير أنيق لسجل الأحداث */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+
+    /* تأثير زر ألعاب ثلاثي الأبعاد */
+    .game-btn {
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, filter 0.2s ease;
+    }
+    .game-btn:hover:not(:disabled) {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+    .game-btn:active:not(:disabled) {
+      transform: translateY(2px);
+    }
+    .game-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body class="arabesque-bg bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
+
+  <!-- شريط التنقل العلوي -->
+  <header class="sticky top-0 z-40 glass-panel px-3 sm:px-6 py-2.5">
+    <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-black text-lg shadow-md shadow-emerald-600/25">
+          ع
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-lg font-black tracking-tight text-slate-900 dark:text-white leading-none">
+            مونوبولي العرب
+          </h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 hidden xs:block">
+            استثمار وعقارات المدن العربية
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <button id="themeToggleBtn" type="button"
+          class="game-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-xs sm:text-sm font-bold flex items-center gap-1.5">
+          <span id="themeIcon">☀️</span>
+          <span id="themeLabel">نهاري</span>
+        </button>
+
+        <button id="soundToggleBtn" type="button"
+          class="game-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-xs sm:text-sm font-bold flex items-center gap-1.5">
+          <span id="soundIcon">🔊</span>
+          <span id="soundLabel">الصوت مفعل</span>
+        </button>
+
+        <button id="rulesBtn" type="button"
+          class="game-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs sm:text-sm font-bold">
+          📜 القواعد
+        </button>
+
+        <button id="onlineRoomBtn" type="button"
+          class="game-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs sm:text-sm font-bold flex items-center gap-1.5">
+          <span>🌐</span>
+          <span id="onlineRoomLabel">لعب مع صديق</span>
+        </button>
+
+        <button id="newGameBtn" type="button"
+          class="game-btn px-3 sm:px-4 py-1.5 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20">
+          ✨ لعبة جديدة
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- شريط حالة الغرفة عند اللعب مع صديق عن بُعد -->
+  <div id="onlineStatusBar" class="hidden max-w-[1920px] w-full mx-auto px-3 sm:px-6 pt-2.5">
+    <div class="glass-panel rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border border-indigo-500/30 bg-indigo-500/5">
+      <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          متصل عن بُعد
+        </span>
+        <span class="font-bold text-slate-700 dark:text-slate-200">رمز الغرفة:</span>
+        <code id="activeRoomCodeBadge" class="px-2.5 py-0.5 rounded-lg bg-slate-200/90 dark:bg-slate-800 font-black tracking-wider text-indigo-600 dark:text-indigo-300">----</code>
+        <span id="connectedPeersCount" class="text-xs text-slate-500 dark:text-slate-400"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="copyRoomCodeBtn" type="button" class="game-btn px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+          📋 نسخ الرمز
+        </button>
+        <button id="leaveRoomBtn" type="button" class="game-btn px-3 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-bold">
+          مغادرة الغرفة
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- المحتوى الرئيسي: اللوحة في المنتصف + لوحة المعلومات والأحداث في الجانب -->
+  <main class="flex-1 max-w-[1920px] w-full mx-auto px-2.5 sm:px-6 py-3 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+
+    <!-- عمود اللوحة -->
+    <section class="lg:col-span-7 xl:col-span-7 3xl:col-span-8 flex flex-col items-center justify-center w-full">
+      <div class="board-wrapper">
+        <div class="monopoly-grid" id="monopolyGrid">
+          <!-- مركز اللوحة التفاعلي -->
+          <div class="board-center" id="boardCenter">
+            <div class="relative z-10 flex flex-col items-center text-center max-w-[92%]">
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] sm:text-xs font-extrabold mb-1.5">
+                <span>🎲</span>
+                <span id="turnBanner">جاري التحميل...</span>
+              </div>
+
+              <h2 class="text-base sm:text-2xl xl:text-3xl font-black text-slate-900 dark:text-white tracking-tight mb-2 sm:mb-3">
+                مونوبولي العرب
+              </h2>
+
+              <!-- النرد التفاعلي -->
+              <div class="flex items-center justify-center gap-3 sm:gap-4 mb-2.5 sm:mb-4" style="perspective: 600px;">
+                <div id="die1" class="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-600 shadow-lg flex items-center justify-center text-2xl sm:text-3xl text-slate-900 dark:text-amber-300 select-none">
+                  ⚀
+                </div>
+                <div id="die2" class="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-600 shadow-lg flex items-center justify-center text-2xl sm:text-3xl text-slate-900 dark:text-amber-300 select-none">
+                  ⚀
+                </div>
+              </div>
+
+              <!-- أزرار التحكم الرئيسية داخل مركز اللوحة على الشاشات الكبيرة -->
+              <div class="hidden lg:flex flex-wrap items-center justify-center gap-2">
+                <button id="rollDiceBtn" type="button" disabled
+                  class="game-btn px-3 sm:px-5 py-1.5 sm:py-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-black text-xs sm:text-sm shadow-md shadow-amber-500/30">
+                  🎲 رمي النرد
+                </button>
+                <button id="buyPropBtn" type="button" disabled
+                  class="game-btn px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/25">
+                  🏠 شراء العقار
+                </button>
+                <button id="buildBtn" type="button" disabled
+                  class="game-btn px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-gradient-to-b from-sky-500 to-sky-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-600/25">
+                  🏗️ ترقية / بناء
+                </button>
+                <button id="endTurnBtn" type="button" disabled
+                  class="game-btn px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs sm:text-sm shadow-md">
+                  ⏭️ إنهاء الدور
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- طبقة قطع اللاعبين -->
+        <div class="tokens-layer" id="tokensLayer"></div>
+      </div>
+
+      <!-- شريط أزرار سريع للهواتف والأجهزة اللوحية أسفل اللوحة -->
+      <div class="lg:hidden w-full mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button id="mobileRollBtn" type="button" disabled
+          class="game-btn py-2.5 px-3 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-black text-xs shadow">
+          🎲 رمي النرد
+        </button>
+        <button id="mobileBuyBtn" type="button" disabled
+          class="game-btn py-2.5 px-3 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-700 text-white font-bold text-xs shadow">
+          🏠 شراء العقار
+        </button>
+        <button id="mobileBuildBtn" type="button" disabled
+          class="game-btn py-2.5 px-3 rounded-xl bg-gradient-to-b from-sky-500 to-sky-700 text-white font-bold text-xs shadow">
+          🏗️ ترقية / بناء
+        </button>
+        <button id="mobileEndTurnBtn" type="button" disabled
+          class="game-btn py-2.5 px-3 rounded-xl bg-slate-700 text-white font-bold text-xs shadow">
+          ⏭️ إنهاء الدور
+        </button>
+      </div>
+    </section>
+
+    <!-- العمود الأيسر: لوحة اللاعبين، تفاصيل العقار، وسجل الأحداث المباشر -->
+    <aside class="lg:col-span-5 xl:col-span-5 3xl:col-span-4 flex flex-col gap-4 w-full">
+
+      <!-- بطاقات اللاعبين والأرصدة -->
+      <div class="glass-panel rounded-2xl p-3.5 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
+            <span id="playersHeaderIcon"></span>
+            <span>اللاعبون والأرصدة</span>
+          </h3>
+          <span id="roundCounter" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+            الجولة 1
+          </span>
+        </div>
+        <div id="playersList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2.5">
+          <!-- يتم ملؤها عبر JS -->
+        </div>
+      </div>
+
+      <!-- معاينة الخانة المحددة / تفاصيل العقار -->
+      <div id="tileInspector" class="glass-panel rounded-2xl p-3.5 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
+            <span id="inspectorHeaderIcon"></span>
+            <span>تفاصيل الخانة المحددة</span>
+          </h3>
+          <span id="inspectedIndex" class="text-xs font-bold text-slate-400">خانة #1</span>
+        </div>
+        <div id="inspectorContent" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+          اضغط على أي خانة في اللوحة لعرض سعرها، إيجارها، تكلفة البناء، ومالكها الحالي.
+        </div>
+      </div>
+
+      <!-- سجل أحداث اللعبة المباشر -->
+      <div class="glass-panel rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
+            <span id="logHeaderIcon"></span>
+            <span>سجل الأحداث المباشر</span>
+          </h3>
+          <button id="clearLogBtn" type="button" class="text-[11px] font-bold text-slate-400 hover:text-rose-500 transition">
+            مسح السجل
+          </button>
+        </div>
+        <div id="gameLog" class="custom-scroll h-48 sm:h-56 lg:h-64 overflow-y-auto space-y-1.5 pe-1 text-xs sm:text-[13px]">
+          <!-- سجل الأحداث -->
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- تذييل الصفحة مع حقوق التصميم والبرمجة -->
+  <footer class="glass-panel border-t border-slate-200/80 dark:border-slate-800/80 px-3 sm:px-6 py-2.5 text-center">
+    <p class="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+      تصميم وبرمجة : نايف الغامدي - ابو روز (C) 2026
+    </p>
+  </footer>
+
+  <!-- نافذة إعداد اللعبة الجديدة (اختيار عدد اللاعبين، الذكاء الاصطناعي، الصعوبة، الرموز والألوان) -->
+  <div id="setupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto">
+    <div class="glass-panel bg-white/95 dark:bg-slate-900/95 rounded-3xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-auto">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3.5 mb-5">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">⚙️ إعدادات لعبة مونوبولي العرب</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">اختر نمط اللعب، عدد اللاعبين، مستوى الذكاء الاصطناعي، ورموزهم</p>
+        </div>
+        <button id="closeSetupBtn" type="button" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center font-bold">
+          ✕
+        </button>
+      </div>
+
+      <!-- عدد اللاعبين -->
+      <div class="mb-5">
+        <label class="block text-xs sm:text-sm font-extrabold mb-2">عدد اللاعبين (من 2 إلى 4):</label>
+        <div class="grid grid-cols-3 gap-2.5" id="playerCountSelector">
+          <button type="button" data-count="2" class="count-btn py-2.5 rounded-xl border-2 border-emerald-500 bg-emerald-500/15 font-extrabold text-sm">لاعبان (2)</button>
+          <button type="button" data-count="3" class="count-btn py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-extrabold text-sm">3 لاعبين</button>
+          <button type="button" data-count="4" class="count-btn py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-extrabold text-sm">4 لاعبين</button>
+        </div>
+      </div>
+
+      <!-- مستوى صعوبة الذكاء الاصطناعي -->
+      <div class="mb-5">
+        <label class="block text-xs sm:text-sm font-extrabold mb-2">مستوى صعوبة الذكاء الاصطناعي (AI):</label>
+        <div class="grid grid-cols-3 gap-2.5" id="aiDifficultySelector">
+          <button type="button" data-diff="easy" class="diff-btn py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-bold text-xs sm:text-sm">🌱 سهل</button>
+          <button type="button" data-diff="medium" class="diff-btn py-2 rounded-xl border-2 border-amber-500 bg-amber-500/15 font-bold text-xs sm:text-sm">⚖️ متوسط</button>
+          <button type="button" data-diff="hard" class="diff-btn py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-bold text-xs sm:text-sm">🔥 صعب وذكي</button>
+        </div>
+      </div>
+
+      <!-- تخصيص كل لاعب -->
+      <div id="playerSetupCards" class="space-y-3 max-h-64 overflow-y-auto custom-scroll pe-1 mb-6">
+        <!-- يتم توليدها ديناميكياً -->
+      </div>
+
+      <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <button id="startMatchBtn" type="button"
+          class="game-btn w-full sm:w-auto px-7 py-3 rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm sm:text-base shadow-lg shadow-emerald-600/25">
+          🚀 ابدأ المباراة الآن
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تفاعلية للأحداث (شراء عقار، بطاقة حظ/صندوق مجتمع، ترقية، فوز، أو رسالة) -->
+  <div id="actionModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div id="actionModalCard" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl transform transition-all">
+      <div id="actionModalBody"></div>
+    </div>
+  </div>
+
+  <!-- نافذة قواعد اللعبة -->
+  <!-- نافذة اللعب مع صديق في مدينة أخرى (إنشاء أو الانضمام إلى غرفة) -->
+  <div id="onlineRoomModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-4">
+        <div>
+          <h3 class="text-lg sm:text-xl font-black text-slate-900 dark:text-white">🌐 اللعب مع صديق عن بُعد</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">أنشئ غرفة وأرسل الرمز لصديقك أو انضم إلى غرفته لمزامنة اللعب</p>
+        </div>
+        <button id="closeOnlineRoomBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-bold">✕</button>
+      </div>
+
+      <div class="space-y-4 text-xs sm:text-sm">
+        <div>
+          <label class="block font-extrabold mb-1.5">اسمك في الغرفة:</label>
+          <input id="remotePlayerNameInput" type="text" maxlength="16" placeholder="مثال: أحمد"
+            class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 space-y-2.5">
+          <div class="font-extrabold text-indigo-700 dark:text-indigo-300">١. إنشاء غرفة جديدة وإرسال الرمز لصديقك</div>
+          <p class="text-xs text-slate-600 dark:text-slate-300">سيتم توليد رمز غرفة فوري يمكنك مشاركته مع صديقك لبدء اللعب المتزامن.</p>
+          <button id="createRemoteRoomBtn" type="button" class="game-btn w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black">
+            ✨ إنشاء غرفة جديدة
+          </button>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5">
+          <div class="font-extrabold">٢. الانضمام إلى غرفة صديقك</div>
+          <div class="flex gap-2">
+            <input id="joinRoomCodeInput" type="text" maxlength="10" placeholder="أدخل رمز الغرفة (مثال: ARB-482)"
+              class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-extrabold uppercase focus:outline-none focus:border-emerald-500" />
+            <button id="joinRemoteRoomBtn" type="button" class="game-btn px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black shrink-0">
+              انضمام
+            </button>
+          </div>
+        </div>
+
+        <div id="onlineModalFeedback" class="hidden p-2.5 rounded-xl text-xs font-bold"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'arabic-monopoly-app';
+    const rawConfig = typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    let db = null;
+    let auth = null;
+    let remoteUserId = null;
+    let firestoreReady = false;
+
+    async function initCloudSync() {
+      if (!rawConfig) return false;
+      try {
+        const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        if (initialAuthToken) {
+          await signInWithCustomToken(auth, initialAuthToken);
+        } else {
+          await signInAnonymously(auth);
+        }
+        remoteUserId = auth.currentUser?.uid || `peer_${Math.random().toString(36).slice(2, 9)}`;
+        firestoreReady = true;
+        return true;
+      } catch (e) {
+        firestoreReady = false;
+        return false;
+      }
+    }
+
+    window.RemoteRoomBridge = {
+      isCloudAvailable: initCloudSync,
+      getUserId() { return remoteUserId; },
+      getRoomDocRef(roomCode) {
+        if (!firestoreReady || !db) return null;
+        return doc(db, 'artifacts', appId, 'public', 'data', 'monopoly_rooms', roomCode);
+      },
+      async createRoom(roomCode, payload) {
+        const ref = this.getRoomDocRef(roomCode);
+        if (!ref) return false;
+        await setDoc(ref, payload);
+        return true;
+      },
+      async fetchRoom(roomCode) {
+        const ref = this.getRoomDocRef(roomCode);
+        if (!ref) return null;
+        const snap = await getDoc(ref);
+        return snap.exists() ? snap.data() : null;
+      },
+      async pushRoomState(roomCode, payload) {
+        const ref = this.getRoomDocRef(roomCode);
+        if (!ref) return false;
+        await setDoc(ref, payload, { merge: true });
+        return true;
+      },
+      subscribeRoom(roomCode, onData, onErr) {
+        const ref = this.getRoomDocRef(roomCode);
+        if (!ref) return null;
+        return onSnapshot(ref, (snap) => {
+          if (snap.exists()) onData(snap.data());
+        }, (err) => {
+          if (onErr) onErr(err);
+        });
+      }
+    };
+  </script>
+
+  <script>
+    /* =========================================================================
+       1. محرك المؤثرات الصوتية المدمج عبر Web Audio API (بدون ملفات خارجية)
+       ========================================================================= */
+    const SoundEngine = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureContext() {
+        if (!ctx && (window.AudioContext || window.webkitAudioContext)) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function playTone(freq, type = 'sine', duration = 0.14, delay = 0, gainVal = 0.14, endFreq = null) {
+        if (!enabled) return;
+        const c = ensureContext();
+        if (!c) return;
+        try {
+          const now = c.currentTime + delay;
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+          }
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (e) {
+          // تجاهل أي خطأ صوتي في المتصفحات المقيدة
+        }
+      }
+
+      return {
+        setEnabled(val) { enabled = val; },
+        isEnabled() { return enabled; },
+        roll() {
+          playTone(220, 'triangle', 0.07, 0, 0.12, 310);
+          playTone(270, 'triangle', 0.07, 0.08, 0.12, 190);
+          playTone(340, 'triangle', 0.08, 0.16, 0.12, 420);
+        },
+        step() {
+          playTone(520, 'sine', 0.055, 0, 0.09, 640);
+        },
+        buy() {
+          playTone(523.25, 'triangle', 0.12, 0, 0.15);
+          playTone(659.25, 'triangle', 0.12, 0.09, 0.15);
+          playTone(783.99, 'triangle', 0.2, 0.18, 0.16);
+        },
+        rent() {
+          playTone(392, 'sawtooth', 0.13, 0, 0.09, 293.66);
+          playTone(293.66, 'sawtooth', 0.18, 0.12, 0.09, 220);
+        },
+        card() {
+          playTone(587.33, 'sine', 0.1, 0, 0.12);
+          playTone(880, 'sine', 0.16, 0.09, 0.12);
+        },
+        win() {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((n, idx) => {
+            playTone(n, 'triangle', 0.22, idx * 0.13, 0.16);
+          });
+        },
+        loss() {
+          playTone(311.13, 'sawtooth', 0.2, 0, 0.11, 233.08);
+          playTone(220, 'sawtooth', 0.35, 0.18, 0.11, 146.83);
+        }
+      };
+    })();
+
+    /* =========================================================================
+       2. بيانات لوحة المونوبولي العربية الكاملة (40 خانة)
+       ========================================================================= */
+    const COLOR_GROUPS = {
+      brown:   { name: 'بني',      hex: '#854d0e', buildCost: 50 },
+      sky:     { name: 'سماوي',    hex: '#0ea5e9', buildCost: 50 },
+      pink:    { name: 'وردي',     hex: '#ec4899', buildCost: 100 },
+      orange:  { name: 'برتقالي',  hex: '#f97316', buildCost: 100 },
+      red:     { name: 'أحمر',     hex: '#ef4444', buildCost: 150 },
+      yellow:  { name: 'أصفر',     hex: '#eab308', buildCost: 150 },
+      green:   { name: 'أخضر',     hex: '#16a34a', buildCost: 200 },
+      darkblue:{ name: 'أزرق داكن',hex: '#1d4ed8', buildCost: 200 }
+    };
+
+    // ترتيب الخانات الأربعين في اتجاه عقارب الساعة بدءاً من أسفل اليمين (خانة 0 = البداية)
+    const BOARD_TILES = [
+      { id: 0,  name: 'نقطة البداية',      type: 'go',        icon: '🚀', desc: 'اقبض $200 عند المرور أو الوقوف هنا' },
+      { id: 1,  name: 'حي الفسطاط',        type: 'property',  group: 'brown',   price: 60,  rent: [2, 10, 30, 90, 160, 250], icon: '🏛️' },
+      { id: 2,  name: 'صندوق المجتمع',     type: 'chest',     icon: '📦', desc: 'اسحب بطاقة صندوق المجتمع' },
+      { id: 3,  name: 'شارع المعز',        type: 'property',  group: 'brown',   price: 60,  rent: [4, 20, 60, 180, 320, 450], icon: '🕌' },
+      { id: 4,  name: 'ضريبة الدخل',       type: 'tax',       amount: 200, icon: '💸', desc: 'ادفع ضريبة قدرها $200' },
+      { id: 5,  name: 'ميناء جدة الإسلامي', type: 'railroad',  price: 200, icon: '⚓', desc: 'إيجار الموانئ يتضاعف بامتلاك موانئ أكثر' },
+      { id: 6,  name: 'كورنيش الدوحة',      type: 'property',  group: 'sky',     price: 100, rent: [6, 30, 90, 270, 400, 550], icon: '🌊' },
+      { id: 7,  name: 'بطاقة حظ',         type: 'chance',    icon: '🍀', desc: 'اسحب بطاقة حظ ومغامرة' },
+      { id: 8,  name: 'الحي الثقافي كتارا', type: 'property',  group: 'sky',     price: 100, rent: [6, 30, 90, 270, 400, 550], icon: '🎭' },
+      { id: 9,  name: 'مارينا لوسيل',      type: 'property',  group: 'sky',     price: 120, rent: [8, 40, 100, 300, 450, 600], icon: '⛵' },
+
+      { id: 10, name: 'السجن / زيارة',      type: 'jail',      icon: '⛓️', desc: 'مجرد زيارة إذا لم تكن مسجوناً' },
+      { id: 11, name: 'شارع الحمراء',       type: 'property',  group: 'pink',    price: 140, rent: [10, 50, 150, 450, 625, 750], icon: '🏙️' },
+      { id: 12, name: 'شركة الكهرباء',     type: 'utility',   price: 150, icon: '⚡', desc: 'الإيجار = مجموع النرد × 4 (أو × 10 بامتلاك الشركتين)' },
+      { id: 13, name: 'ساحة المرجة',       type: 'property',  group: 'pink',    price: 140, rent: [10, 50, 150, 450, 625, 750], icon: '⛲' },
+      { id: 14, name: 'حي المزة',          type: 'property',  group: 'pink',    price: 160, rent: [12, 60, 180, 500, 700, 900], icon: '🌳' },
+      { id: 15, name: 'ميناء الإسكندرية',  type: 'railroad',  price: 200, icon: '🚢', desc: 'إيجار الموانئ يتضاعف بامتلاك موانئ أكثر' },
+      { id: 16, name: 'جبل عمان',          type: 'property',  group: 'orange',  price: 180, rent: [14, 70, 200, 550, 750, 950], icon: '⛰️' },
+      { id: 17, name: 'صندوق المجتمع',     type: 'chest',     icon: '📦', desc: 'اسحب بطاقة صندوق المجتمع' },
+      { id: 18, name: 'الوكيل عمان',       type: 'property',  group: 'orange',  price: 180, rent: [14, 70, 200, 550, 750, 950], icon: '🛍️' },
+      { id: 19, name: 'العبدلي بوليفارد',  type: 'property',  group: 'orange',  price: 200, rent: [16, 80, 220, 600, 800, 1000], icon: '🏢' },
+
+      { id: 20, name: 'الموقف المجاني',     type: 'free_parking', icon: '🅿️', desc: 'استراحة مجانية بدون رسوم' },
+      { id: 21, name: 'حي العليا الرياض',   type: 'property',  group: 'red',     price: 220, rent: [18, 90, 250, 700, 875, 1050], icon: '🌇' },
+      { id: 22, name: 'بطاقة حظ',         type: 'chance',    icon: '🍀', desc: 'اسحب بطاقة حظ ومغامرة' },
+      { id: 23, name: 'الدرعية التاريخية', type: 'property',  group: 'red',     price: 220, rent: [18, 90, 250, 700, 875, 1050], icon: '🏰' },
+      { id: 24, name: 'طريق الملك فهد',     type: 'property',  group: 'red',     price: 240, rent: [20, 100, 300, 750, 925, 1100], icon: '🛣️' },
+      { id: 25, name: 'ميناء طنجة المتوسط',type: 'railroad',  price: 200, icon: '⛴️', desc: 'إيجار الموانئ يتضاعف بامتلاك موانئ أكثر' },
+      { id: 26, name: 'القصبة مراكش',      type: 'property',  group: 'yellow',  price: 260, rent: [22, 110, 330, 800, 975, 1150], icon: '🏮' },
+      { id: 27, name: 'كورنيش الدار البيضاء',type:'property', group: 'yellow',  price: 260, rent: [22, 110, 330, 800, 975, 1150], icon: '🌅' },
+      { id: 28, name: 'شركة المياه الوطنية',type: 'utility',   price: 150, icon: '💧', desc: 'الإيجار = مجموع النرد × 4 (أو × 10 بامتلاك الشركتين)' },
+      { id: 29, name: 'الرباط أگدال',      type: 'property',  group: 'yellow',  price: 280, rent: [24, 120, 360, 850, 1025, 1200], icon: '🌴' },
+
+      { id: 30, name: 'اذهب إلى السجن',     type: 'go_to_jail', icon: '🚨', desc: 'انتقل فوراً إلى السجن (خانة 10)' },
+      { id: 31, name: 'مرسى دبي',          type: 'property',  group: 'green',   price: 300, rent: [26, 130, 390, 900, 1100, 1275], icon: '🛥️' },
+      { id: 32, name: 'وسط مدينة دبي',     type: 'property',  group: 'green',   price: 300, rent: [26, 130, 390, 900, 1100, 1275], icon: '🗼' },
+      { id: 33, name: 'صندوق المجتمع',     type: 'chest',     icon: '📦', desc: 'اسحب بطاقة صندوق المجتمع' },
+      { id: 34, name: 'كورنيش أبوظبي',     type: 'property',  group: 'green',   price: 320, rent: [28, 150, 450, 1000, 1200, 1400], icon: '🏝️' },
+      { id: 35, name: 'ميناء جبل علي',     type: 'railroad',  price: 200, icon: 'CONTAINER' === 'CONTAINER' ? '🚢' : '⚓', desc: 'إيجار الموانئ يتضاعف بامتلاك موانئ أكثر' },
+      { id: 36, name: 'بطاقة حظ',         type: 'chance',    icon: '🍀', desc: 'اسحب بطاقة حظ ومغامرة' },
+      { id: 37, name: 'الروشة بيروت',      type: 'property',  group: 'darkblue',price: 350, rent: [35, 175, 500, 1100, 1300, 1500], icon: '🪨' },
+      { id: 38, name: 'ضريبة الفخامة',     type: 'tax',       amount: 100, icon: '💎', desc: 'ادفع ضريبة فخامة قدرها $100' },
+      { id: 39, name: 'ساحة الشهداء',      type: 'property',  group: 'darkblue',price: 400, rent: [50, 200, 600, 1400, 1700, 2000], icon: '👑' }
+    ];
+
+    // بطاقات الحظ وصندوق المجتمع
+    const CHANCE_CARDS = [
+      { text: 'تقدّم مباشرة إلى نقطة البداية واقبض $200!', type: 'move_to', target: 0, collectGo: true },
+      { text: 'عائد استثماري ناجح! اربح $150.', type: 'money', amount: 150 },
+      { text: 'مخالفة مرورية سريعة! ادفع $50.', type: 'money', amount: -50 },
+      { text: 'تقدّم إلى وسط مدينة دبي (خانة 32).', type: 'move_to', target: 32, collectGo: true },
+      { text: 'اذهب مباشرة إلى السجن ولا تقبض $200.', type: 'go_jail' },
+      { text: 'تراجع 3 خانات للخلف!', type: 'move_rel', steps: -3 },
+      { text: 'منحة تطوير عقاري! اربح $100.', type: 'money', amount: 100 },
+      { text: 'صيانة عقاراتك! ادفع $75.', type: 'money', amount: -75 }
+    ];
+
+    const CHEST_CARDS = [
+      { text: 'خطأ مصرفي لصالحك! اربح $200.', type: 'money', amount: 200 },
+      { text: 'رسوم مستشفى وخدمات صحية! ادفع $100.', type: 'money', amount: -100 },
+      { text: 'حصلت على الجائزة الثانية في مسابقة عربية! اربح $100.', type: 'money', amount: 100 },
+      { text: 'تقدّم إلى نقطة البداية واقبض $200.', type: 'move_to', target: 0, collectGo: true },
+      { text: 'رسوم دراسة وتدريب! ادفع $50.', type: 'money', amount: -50 },
+      { text: 'هدية من صديق في مناسبة سعيدة! اربح $75.', type: 'money', amount: 75 },
+      { text: 'اذهب مباشرة إلى السجن ولا تقبض $200.', type: 'go_jail' }
+    ];
+
+    const AVATAR_OPTIONS = ['🐪', '🦅', '🦁', '⛵', '🏺', '👑', '🚀', '💎'];
+    const COLOR_OPTIONS = [
+      { name: 'زمردي',  hex: '#10b981' },
+      { name: 'ياقوتي',  hex: '#3b82f6' },
+      { name: 'قرمزي',   hex: '#f43f5e' },
+      { name: 'ذهبي',    hex: '#f59e0b' },
+      { name: 'بنفسجي',  hex: '#a855f7' },
+      { name: 'فيروزي',  hex: '#06b6d4' }
+    ];
+
+    /* =========================================================================
+       2.5 مكتبة أيقونات SVG عالية الدقة للخانات والبيادق والمباني والواجهة
+       ========================================================================= */
+    const SvgIcons = {
+      // أيقونات الخانات الخاصة والمرافق والنقل والعقارات
+      tileIcon(tile) {
+        const cls = 'w-full h-full';
+        if (tile.type === 'go') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="15" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-width="2"/>
+            <path d="M18 9L25 17H20V26H16V17H11L18 9Z" fill="#059669"/>
+            <circle cx="18" cy="29" r="1.8" fill="#f59e0b"/>
+          </svg>`;
+        }
+        if (tile.type === 'jail') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <rect x="6" y="6" width="24" height="24" rx="5" fill="#f59e0b" fill-opacity="0.15" stroke="#d97706" stroke-width="2"/>
+            <line x1="12" y1="8" x2="12" y2="28" stroke="#475569" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="18" y1="8" x2="18" y2="28" stroke="#475569" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="24" y1="8" x2="24" y2="28" stroke="#475569" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="8" y1="15" x2="28" y2="15" stroke="#94a3b8" stroke-width="1.5"/>
+          </svg>`;
+        }
+        if (tile.type === 'free_parking') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="15" fill="#0ea5e9" fill-opacity="0.15" stroke="#0284c7" stroke-width="2"/>
+            <path d="M9 17C9 12.58 13.03 9 18 9C22.97 9 27 12.58 27 17H9Z" fill="#38bdf8"/>
+            <line x1="18" y1="17" x2="18" y2="27" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M13 27H23" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>`;
+        }
+        if (tile.type === 'go_to_jail') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="15" fill="#ef4444" fill-opacity="0.16" stroke="#dc2626" stroke-width="2"/>
+            <path d="M18 9L27 25H9L18 9Z" fill="#ef4444" fill-opacity="0.25" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+            <rect x="16.8" y="15" width="2.4" height="5.5" rx="1.2" fill="#dc2626"/>
+            <circle cx="18" cy="22.8" r="1.4" fill="#dc2626"/>
+          </svg>`;
+        }
+        if (tile.type === 'chance') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <rect x="8" y="6" width="20" height="24" rx="4" transform="rotate(-7 18 18)" fill="#f59e0b" fill-opacity="0.2" stroke="#f59e0b" stroke-width="2"/>
+            <path d="M15.5 14C15.5 12.3 16.8 11 18.5 11C20.2 11 21.5 12.2 21.5 13.8C21.5 15.2 20.5 16 19.2 16.7C18.5 17.1 18.5 17.7 18.5 18.5" stroke="#d97706" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="18.5" cy="22" r="1.4" fill="#d97706"/>
+          </svg>`;
+        }
+        if (tile.type === 'chest') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <rect x="6" y="14" width="24" height="14" rx="3" fill="#a855f7" fill-opacity="0.2" stroke="#9333ea" stroke-width="2"/>
+            <path d="M6 14C6 10.5 9.5 8 18 8C26.5 8 30 10.5 30 14" stroke="#9333ea" stroke-width="2"/>
+            <rect x="15.5" y="13" width="5" height="6" rx="1.2" fill="#f59e0b"/>
+          </svg>`;
+        }
+        if (tile.type === 'tax') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="13" fill="#f43f5e" fill-opacity="0.14" stroke="#e11d48" stroke-width="2"/>
+            <path d="M18 10V26M22 13.5C22 12 20.2 11 18 11C15.8 11 14 12.1 14 13.6C14 16.8 22 15.8 22 19.6C22 21.3 20.2 22.5 18 22.5C15.8 22.5 14 21.4 14 19.8" stroke="#e11d48" stroke-width="2" stroke-linecap="round"/>
+          </svg>`;
+        }
+        if (tile.type === 'railroad') {
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <rect x="9" y="7" width="18" height="17" rx="4" fill="#3b82f6" fill-opacity="0.18" stroke="#2563eb" stroke-width="2"/>
+            <rect x="12" y="11" width="12" height="6" rx="1.5" fill="#60a5fa"/>
+            <circle cx="13" cy="21" r="1.5" fill="#f59e0b"/>
+            <circle cx="23" cy="21" r="1.5" fill="#f59e0b"/>
+            <path d="M11 29L14 24M25 29L22 24M9 29H27" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/>
+          </svg>`;
+        }
+        if (tile.type === 'utility') {
+          if (tile.icon === '💧') {
+            return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+              <path d="M18 7C18 7 9 16.8 9 22.5C9 27.5 13 30 18 30C23 30 27 27.5 27 22.5C27 16.8 18 7 18 7Z" fill="#06b6d4" fill-opacity="0.25" stroke="#0891b2" stroke-width="2"/>
+              <path d="M14 22.5C14 24.8 15.8 26.5 18 26.5" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
+            </svg>`;
+          }
+          return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+            <polygon points="20,6 9,20 17,20 16,30 27,16 19,16" fill="#facc15" fill-opacity="0.3" stroke="#eab308" stroke-width="2" stroke-linejoin="round"/>
+          </svg>`;
+        }
+        // عقار عادي
+        const accent = tile.group && COLOR_GROUPS[tile.group] ? COLOR_GROUPS[tile.group].hex : '#10b981';
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none">
+          <path d="M7 16L18 7L29 16V29H7V16Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="15" y="20" width="6" height="9" rx="1" fill="${accent}" fill-opacity="0.65"/>
+        </svg>`;
+      },
+
+      // أيقونات بيادق اللاعبين
+      playerToken(avatar) {
+        const map = {
+          '👑': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><path d="M3 18L5 7L10 12L12 5L14 12L19 7L21 18H3Z" fill="#fde047" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/><rect x="4" y="19.5" width="16" height="2" rx="1" fill="#ffffff"/></svg>`,
+          '🦅': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><path d="M4 11C7 7 12 7 15 10L21 8L18 13C19 16 16 19 11 19C7 19 5 16 4 11Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.4" stroke-linejoin="round"/><circle cx="16.5" cy="10.2" r="1.1" fill="#0f172a"/></svg>`,
+          '🐪': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><path d="M5 18V14C5 12 7 11 9 11C10 8.5 13 8.5 14 11C16 11 17.5 9.5 18 7.5L20.5 8.5L19.5 12.5V18M8 18V21M16 18V21" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+          '🦁': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="7.5" fill="#fbbf24" stroke="#ffffff" stroke-width="1.6"/><circle cx="12" cy="12.5" r="4.5" fill="#fef08a"/><circle cx="10.4" cy="11.8" r="1" fill="#1e293b"/><circle cx="13.6" cy="11.8" r="1" fill="#1e293b"/></svg>`,
+          '⛵': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><path d="M12 4V17M12 5L19 15H12M12 8L6 15H12" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 18H20L18 21H6L4 18Z" fill="#ffffff"/></svg>`,
+          '🏺': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><path d="M9 5H15L14 8C17 9.5 18 13 17 17C16.3 19.5 14.2 21 12 21C9.8 21 7.7 19.5 7 17C6 13 7 9.5 10 8L9 5Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/></svg>`,
+          '🚀': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><path d="M12 3C15.5 6.5 16.5 11.5 15 16H9C7.5 11.5 8.5 6.5 12 3Z" fill="#ffffff"/><circle cx="12" cy="10" r="1.8" fill="#0f172a"/><path d="M9 16L7 20L10.5 18.5M15 16L17 20L13.5 18.5" stroke="#fde047" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+          '💎': `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none"><polygon points="7,5 17,5 21,10 12,20 3,10" fill="#e0f2fe" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/><line x1="3" y1="10" x2="21" y2="10" stroke="#38bdf8" stroke-width="1.3"/></svg>`
+        };
+        return map[avatar] || `<span class="text-sm font-black text-white">${avatar}</span>`;
+      },
+
+      // أيقونات المنازل والفنادق
+      houseIcon() {
+        return `<svg class="w-2.5 h-2.5 sm:w-3 sm:h-3" viewBox="0 0 16 16" fill="none"><path d="M2 7.5L8 2.5L14 7.5V13.5H2V7.5Z" fill="#4ade80" stroke="#064e3b" stroke-width="1.2"/></svg>`;
+      },
+      hotelIcon() {
+        return `<svg class="w-3 h-3 sm:w-3.5 sm:h-3.5" viewBox="0 0 18 18" fill="none"><rect x="3" y="2.5" width="12" height="13" rx="2" fill="#facc15" stroke="#78350f" stroke-width="1.3"/><rect x="6" y="5.5" width="2" height="2" fill="#78350f"/><rect x="10" y="5.5" width="2" height="2" fill="#78350f"/><rect x="6" y="9" width="2" height="2" fill="#78350f"/><rect x="10" y="9" width="2" height="2" fill="#78350f"/></svg>`;
+      },
+
+      // أيقونات واجهة اللوحات الجانبية
+      ui(name) {
+        const icons = {
+          players: `<svg class="w-4 h-4 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+          inspector: `<svg class="w-4 h-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+          log: `<svg class="w-4 h-4 text-sky-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`
+        };
+        return icons[name] || '';
+      }
+    };
+
+    /* =========================================================================
+       3. حالة اللعبة (Game State)
+       ========================================================================= */
+    const state = {
+      players: [],
+      currentPlayerIndex: 0,
+      round: 1,
+      hasRolled: false,
+      isAnimating: false,
+      gameOver: false,
+      inspectedTileId: 1,
+      tileOwnership: {},   // tileId -> { ownerId, houses: 0..5 (5 = فندق) }
+      aiDifficulty: 'medium',
+      setupPlayerCount: 4,
+      setupConfigs: [],
+      // حالة اللعب مع صديق عن بُعد
+      online: {
+        active: false,
+        roomCode: '',
+        hostUid: null,
+        localUid: null,
+        peers: [],
+        unsubscribe: null,
+        applyingRemote: false,
+        lastSyncAt: 0
+      }
+    };
+
+    /* =========================================================================
+       3.5 طبقة المزامنة للعب مع صديق في مدينة أخرى
+       ========================================================================= */
+    const OnlineMultiplayer = (() => {
+      const CHANNEL_PREFIX = 'arabic_monopoly_room_';
+      let pollTimer = null;
+      let broadcastCh = null;
+
+      function generateRoomCode() {
+        const num = Math.floor(100 + Math.random() * 900);
+        const letters = ['A', 'R', 'B', 'K', 'N', 'S'];
+        const l1 = letters[Math.floor(Math.random() * letters.length)];
+        const l2 = letters[Math.floor(Math.random() * letters.length)];
+        return `${l1}${l2}-${num}`;
+      }
+
+      function getLocalUid() {
+        if (window.RemoteRoomBridge?.getUserId()) {
+          return window.RemoteRoomBridge.getUserId();
+        }
+        if (!state.online.localUid) {
+          state.online.localUid = `u_${Math.random().toString(36).slice(2, 9)}`;
+        }
+        return state.online.localUid;
+      }
+
+      function serializeGameSnapshot() {
+        const logEntries = Array.from(document.getElementById('gameLog')?.children || [])
+          .slice(0, 25)
+          .map(el => el.innerHTML);
+        return {
+          roomCode: state.online.roomCode,
+          hostUid: state.online.hostUid,
+          peers: state.online.peers,
+          players: state.players,
+          currentPlayerIndex: state.currentPlayerIndex,
+          round: state.round,
+          hasRolled: state.hasRolled,
+          gameOver: state.gameOver,
+          tileOwnership: state.tileOwnership,
+          recentLogHtml: logEntries,
+          updatedAt: Date.now()
+        };
+      }
+
+      function applyRemoteSnapshot(data) {
+        if (!data || !Array.isArray(data.players) || data.players.length === 0) return;
+        if (data.updatedAt && data.updatedAt <= state.online.lastSyncAt) return;
+
+        state.online.applyingRemote = true;
+        try {
+          state.online.lastSyncAt = data.updatedAt || Date.now();
+          state.online.hostUid = data.hostUid || state.online.hostUid;
+          if (Array.isArray(data.peers)) state.online.peers = data.peers;
+
+          state.players = data.players;
+          state.currentPlayerIndex = typeof data.currentPlayerIndex === 'number' ? data.currentPlayerIndex : 0;
+          state.round = typeof data.round === 'number' ? data.round : 1;
+          state.hasRolled = Boolean(data.hasRolled);
+          state.gameOver = Boolean(data.gameOver);
+          state.tileOwnership = data.tileOwnership || {};
+          state.isAnimating = false;
+
+          if (Array.isArray(data.recentLogHtml) && data.recentLogHtml.length > 0) {
+            const logEl = document.getElementById('gameLog');
+            if (logEl) {
+              logEl.innerHTML = data.recentLogHtml.map(inner =>
+                `<div class="flex items-start gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">${inner}</div>`
+              ).join('');
+            }
+          }
+
+          refreshTileOwnershipBadges();
+          renderTokens();
+          renderPlayersPanel();
+          updateOnlineBarUI();
+          updateControlsState();
+        } finally {
+          state.online.applyingRemote = false;
+        }
+      }
+
+      async function syncNow() {
+        if (!state.online.active || !state.online.roomCode || state.online.applyingRemote) return;
+        const snap = serializeGameSnapshot();
+        state.online.lastSyncAt = snap.updatedAt;
+
+        if (broadcastCh) {
+          try { broadcastCh.postMessage({ type: 'SYNC_STATE', roomCode: state.online.roomCode, payload: snap }); } catch (e) {}
+        }
+
+        if (window.RemoteRoomBridge) {
+          try {
+            await window.RemoteRoomBridge.pushRoomState(state.online.roomCode, snap);
+          } catch (e) {}
+        }
+      }
+
+      function startListeners(roomCode) {
+        stopListeners();
+
+        if ('BroadcastChannel' in window) {
+          broadcastCh = new BroadcastChannel(CHANNEL_PREFIX + roomCode);
+          broadcastCh.onmessage = (ev) => {
+            if (ev.data?.type === 'SYNC_STATE' && ev.data.roomCode === roomCode) {
+              applyRemoteSnapshot(ev.data.payload);
+            }
+          };
+        }
+
+        if (window.RemoteRoomBridge) {
+          const unsub = window.RemoteRoomBridge.subscribeRoom(roomCode, (remoteData) => {
+            applyRemoteSnapshot(remoteData);
+          });
+          if (typeof unsub === 'function') {
+            state.online.unsubscribe = unsub;
+          }
+        }
+      }
+
+      function stopListeners() {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        if (broadcastCh) {
+          broadcastCh.close();
+          broadcastCh = null;
+        }
+        if (typeof state.online.unsubscribe === 'function') {
+          state.online.unsubscribe();
+          state.online.unsubscribe = null;
+        }
+      }
+
+      function setupMultiplayerMatchPlayers(peersList) {
+        const avatars = ['👑', '🦅', '💎', '🐪'];
+        const colors = ['#10b981', '#3b82f6', '#f43f5e', '#f59e0b'];
+
+        state.players = peersList.slice(0, 4).map((peer, idx) => ({
+          id: idx,
+          uid: peer.uid,
+          name: peer.name || `لاعب ${idx + 1}`,
+          isAI: false,
+          avatar: avatars[idx % avatars.length],
+          color: colors[idx % colors.length],
+          money: 1500,
+          position: 0,
+          inJail: false,
+          jailTurns: 0,
+          bankrupt: false
+        }));
+
+        state.currentPlayerIndex = 0;
+        state.round = 1;
+        state.hasRolled = false;
+        state.isAnimating = false;
+        state.gameOver = false;
+        state.tileOwnership = {};
+      }
+
+      async function createRoom(playerName) {
+        if (window.RemoteRoomBridge) {
+          await window.RemoteRoomBridge.isCloudAvailable();
+        }
+        const uid = getLocalUid();
+        const code = generateRoomCode();
+        const cleanName = (playerName || '').trim() || 'اللاعب الأول';
+
+        state.online.active = true;
+        state.online.roomCode = code;
+        state.online.hostUid = uid;
+        state.online.localUid = uid;
+        state.online.peers = [{ uid, name: cleanName, isHost: true }];
+
+        setupMultiplayerMatchPlayers(state.online.peers);
+        document.getElementById('gameLog').innerHTML = '';
+        refreshTileOwnershipBadges();
+        renderTokens();
+        renderPlayersPanel();
+        inspectTile(0);
+        updateControlsState();
+        updateOnlineBarUI();
+
+        addLog(`🌐 تم إنشاء غرفة اللعب عن بُعد برمز <strong>${code}</strong>. أرسل الرمز لصديقك للانضمام!`, 'bg-indigo-500');
+        startListeners(code);
+        await syncNow();
+        return { ok: true, code };
+      }
+
+      async function joinRoom(roomCodeInput, playerName) {
+        const code = (roomCodeInput || '').trim().toUpperCase();
+        if (!code) {
+          return { ok: false, message: 'يرجى إدخال رمز الغرفة أولاً.' };
+        }
+        if (window.RemoteRoomBridge) {
+          await window.RemoteRoomBridge.isCloudAvailable();
+        }
+
+        const uid = getLocalUid();
+        const cleanName = (playerName || '').trim() || 'صديق عن بُعد';
+
+        let existing = null;
+        if (window.RemoteRoomBridge) {
+          try {
+            existing = await window.RemoteRoomBridge.fetchRoom(code);
+          } catch (e) {}
+        }
+
+        state.online.active = true;
+        state.online.roomCode = code;
+        state.online.localUid = uid;
+
+        if (existing && Array.isArray(existing.peers)) {
+          state.online.hostUid = existing.hostUid || existing.peers[0]?.uid || uid;
+          const alreadyIn = existing.peers.some(p => p.uid === uid);
+          const mergedPeers = alreadyIn ? existing.peers : [...existing.peers, { uid, name: cleanName, isHost: false }];
+          state.online.peers = mergedPeers;
+
+          if (Array.isArray(existing.players) && existing.players.length > 0 && existing.players.length < mergedPeers.length) {
+            const newPeerIdx = existing.players.length;
+            const avatars = ['👑', '🦅', '💎', '🐪'];
+            const colors = ['#10b981', '#3b82f6', '#f43f5e', '#f59e0b'];
+            existing.players.push({
+              id: newPeerIdx,
+              uid,
+              name: cleanName,
+              isAI: false,
+              avatar: avatars[newPeerIdx % avatars.length],
+              color: colors[newPeerIdx % colors.length],
+              money: 1500,
+              position: 0,
+              inJail: false,
+              jailTurns: 0,
+              bankrupt: false
+            });
+          }
+
+          applyRemoteSnapshot({
+            ...existing,
+            peers: mergedPeers,
+            updatedAt: Date.now()
+          });
+        } else {
+          state.online.hostUid = uid;
+          state.online.peers = [{ uid, name: cleanName, isHost: true }];
+          setupMultiplayerMatchPlayers(state.online.peers);
+          refreshTileOwnershipBadges();
+          renderTokens();
+          renderPlayersPanel();
+          inspectTile(0);
+          updateControlsState();
+          updateOnlineBarUI();
+        }
+
+        addLog(`🤝 انضم <strong>${cleanName}</strong> إلى الغرفة <strong>${code}</strong>!`, 'bg-emerald-500');
+        startListeners(code);
+        await syncNow();
+        return { ok: true, code };
+      }
+
+      function leaveRoom() {
+        stopListeners();
+        state.online.active = false;
+        state.online.roomCode = '';
+        state.online.hostUid = null;
+        state.online.peers = [];
+        updateOnlineBarUI();
+        addLog('🔌 تم الخروج من غرفة اللعب عن بُعد والعودة للوضع المحلي.', 'bg-slate-500');
+        startNewMatch();
+      }
+
+      function canLocalPlayerAct() {
+        if (!state.online.active) return true;
+        const currentPlayer = state.players[state.currentPlayerIndex];
+        if (!currentPlayer) return false;
+        if (currentPlayer.uid) {
+          return currentPlayer.uid === getLocalUid();
+        }
+        return currentPlayer.id === 0;
+      }
+
+      return {
+        createRoom,
+        joinRoom,
+        leaveRoom,
+        syncNow,
+        canLocalPlayerAct
+      };
+    })();
+
+    function updateOnlineBarUI() {
+      const bar = document.getElementById('onlineStatusBar');
+      const badge = document.getElementById('activeRoomCodeBadge');
+      const peersEl = document.getElementById('connectedPeersCount');
+      const btnLabel = document.getElementById('onlineRoomLabel');
+
+      if (!bar) return;
+      if (state.online.active) {
+        bar.classList.remove('hidden');
+        if (badge) badge.textContent = state.online.roomCode;
+        if (peersEl) peersEl.textContent = `(${state.online.peers.length} لاعبين في الغرفة)`;
+        if (btnLabel) btnLabel.textContent = `غرفة: ${state.online.roomCode}`;
+      } else {
+        bar.classList.add('hidden');
+        if (btnLabel) btnLabel.textContent = 'لعب مع صديق';
+      }
+    }
+
+    /* =========================================================================
+       4. تحويل فهرس الخانة (0..39) إلى إحداثيات الشبكة 11x11 والاتجاه
+       ========================================================================= */
+    function getTileGridMeta(index) {
+      // الصف والعمود في شبكة 1..11 (1-based)
+      if (index === 0)  return { row: 11, col: 11, pos: 'corner', isCorner: true };
+      if (index >= 1 && index <= 9)   return { row: 11, col: 11 - index, pos: 'bottom', isCorner: false };
+      if (index === 10) return { row: 11, col: 1,  pos: 'corner', isCorner: true };
+      if (index >= 11 && index <= 19) return { row: 11 - (index - 10), col: 1, pos: 'left', isCorner: false };
+      if (index === 20) return { row: 1,  col: 1,  pos: 'corner', isCorner: true };
+      if (index >= 21 && index <= 29) return { row: 1,  col: 1 + (index - 20), pos: 'top', isCorner: false };
+      if (index === 30) return { row: 1,  col: 11, pos: 'corner', isCorner: true };
+      if (index >= 31 && index <= 39) return { row: 1 + (index - 30), col: 11, pos: 'right', isCorner: false };
+      return { row: 11, col: 11, pos: 'corner', isCorner: true };
+    }
+
+    // حساب النسبة المئوية لموضع القطعة داخل اللوحة المربعة
+    function getTokenPercentPosition(tileIndex, slotIndex, totalOnTile) {
+      const meta = getTileGridMeta(tileIndex);
+      // عرض الأعمدة: 1.45 + 9 + 1.45 = 11.9 وحدات
+      const colWeights = [1.45, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.45];
+      const rowWeights = [1.45, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.45];
+      const totalW = colWeights.reduce((a, b) => a + b, 0);
+      const totalH = rowWeights.reduce((a, b) => a + b, 0);
+
+      let xStart = 0;
+      for (let c = 0; c < meta.col - 1; c++) xStart += colWeights[c];
+      const xCenter = ((xStart + colWeights[meta.col - 1] / 2) / totalW) * 100;
+
+      let yStart = 0;
+      for (let r = 0; r < meta.row - 1; r++) yStart += rowWeights[r];
+      const yCenter = ((yStart + rowWeights[meta.row - 1] / 2) / totalH) * 100;
+
+      // إزاحة بسيطة إذا كان هناك أكثر من لاعب في نفس الخانة
+      const offsets = [
+        { dx: -1.3, dy: -1.3 },
+        { dx: 1.3,  dy: -1.3 },
+        { dx: -1.3, dy: 1.3 },
+        { dx: 1.3,  dy: 1.3 }
+      ];
+      const off = totalOnTile > 1 ? offsets[slotIndex % offsets.length] : { dx: 0, dy: 0 };
+
+      return {
+        left: `${xCenter + off.dx}%`,
+        top: `${yCenter + off.dy}%`
+      };
+    }
+
+    /* =========================================================================
+       5. بناء واجهة اللوحة الأربعين خانة
+       ========================================================================= */
+    function renderBoardTiles() {
+      const grid = document.getElementById('monopolyGrid');
+      const center = document.getElementById('boardCenter');
+      // إزالة الخانات السابقة مع الإبقاء على boardCenter
+      Array.from(grid.children).forEach(child => {
+        if (child !== center) grid.removeChild(child);
+      });
+
+      BOARD_TILES.forEach((tile) => {
+        const meta = getTileGridMeta(tile.id);
+        const el = document.createElement('div');
+        el.id = `tile-${tile.id}`;
+        el.className = `tile pos-${meta.pos} ${meta.isCorner ? 'corner-tile' : ''} cursor-pointer`;
+        el.style.gridRow = meta.row;
+        el.style.gridColumn = meta.col;
+
+        // شريط اللون للعقارات
+        if (tile.group && COLOR_GROUPS[tile.group]) {
+          const bar = document.createElement('div');
+          bar.className = 'color-bar';
+          bar.style.backgroundColor = COLOR_GROUPS[tile.group].hex;
+          el.appendChild(bar);
+        }
+
+        // نقطة المالك وشارة المباني
+        const ownerDot = document.createElement('span');
+        ownerDot.id = `owner-dot-${tile.id}`;
+        ownerDot.className = 'owner-dot hidden';
+        el.appendChild(ownerDot);
+
+        const buildBadge = document.createElement('span');
+        buildBadge.id = `build-badge-${tile.id}`;
+        buildBadge.className = 'buildings-badge hidden';
+        el.appendChild(buildBadge);
+
+        // محتوى الخانة
+        const content = document.createElement('div');
+        content.className = 'tile-content';
+
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'tile-name';
+        nameDiv.textContent = tile.name;
+
+        const iconDiv = document.createElement('div');
+        iconDiv.className = 'tile-svg-wrap';
+        iconDiv.innerHTML = SvgIcons.tileIcon(tile);
+
+        content.appendChild(nameDiv);
+        content.appendChild(iconDiv);
+
+        if (tile.price) {
+          const priceDiv = document.createElement('div');
+          priceDiv.className = 'tile-price';
+          priceDiv.textContent = `$${tile.price}`;
+          content.appendChild(priceDiv);
+        } else if (tile.amount) {
+          const taxDiv = document.createElement('div');
+          taxDiv.className = 'tile-price text-rose-500 dark:text-rose-400';
+          taxDiv.textContent = `-$${tile.amount}`;
+          content.appendChild(taxDiv);
+        }
+
+        el.appendChild(content);
+        el.addEventListener('click', () => {
+          inspectTile(tile.id);
+        });
+
+        grid.appendChild(el);
+      });
+
+      refreshTileOwnershipBadges();
+    }
+
+    function refreshTileOwnershipBadges() {
+      const currentPlayer = state.players[state.currentPlayerIndex];
+      const currentId = currentPlayer && !currentPlayer.isAI && !currentPlayer.bankrupt ? currentPlayer.id : null;
+
+      BOARD_TILES.forEach(tile => {
+        const tileEl = document.getElementById(`tile-${tile.id}`);
+        const dot = document.getElementById(`owner-dot-${tile.id}`);
+        const badge = document.getElementById(`build-badge-${tile.id}`);
+        if (!dot || !badge) return;
+
+        const own = state.tileOwnership[tile.id];
+        if (tileEl) {
+          tileEl.classList.remove('buyable-glow', 'owned-current-glow');
+          if (!own && tile.price && currentId !== null && currentPlayer.money >= tile.price) {
+            tileEl.classList.add('buyable-glow');
+          } else if (own && currentId !== null && own.ownerId === currentId) {
+            tileEl.classList.add('owned-current-glow');
+          }
+        }
+
+        if (own && own.ownerId !== null && own.ownerId !== undefined) {
+          const player = state.players.find(p => p.id === own.ownerId && !p.bankrupt);
+          if (player) {
+            dot.style.backgroundColor = player.color;
+            dot.classList.remove('hidden');
+          } else {
+            dot.classList.add('hidden');
+          }
+
+          if (own.houses > 0) {
+            badge.classList.remove('hidden');
+            badge.innerHTML = own.houses >= 5
+              ? SvgIcons.hotelIcon()
+              : SvgIcons.houseIcon().repeat(own.houses);
+          } else {
+            badge.classList.add('hidden');
+          }
+        } else {
+          dot.classList.add('hidden');
+          badge.classList.add('hidden');
+        }
+      });
+    }
+
+    function inspectTile(tileId) {
+      state.inspectedTileId = tileId;
+      document.querySelectorAll('.tile.active-highlight').forEach(t => t.classList.remove('active-highlight'));
+      const tileEl = document.getElementById(`tile-${tileId}`);
+      if (tileEl) tileEl.classList.add('active-highlight');
+
+      const tile = BOARD_TILES[tileId];
+      document.getElementById('inspectedIndex').textContent = `خانة #${tile.id + 1}`;
+      const container = document.getElementById('inspectorContent');
+
+      const own = state.tileOwnership[tile.id];
+      const ownerPlayer = own ? state.players.find(p => p.id === own.ownerId && !p.bankrupt) : null;
+
+      let html = `<div class="flex items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 p-1.5 flex items-center justify-center shrink-0">${SvgIcons.tileIcon(tile)}</span>
+          <div>
+            <div class="font-black text-slate-900 dark:text-white text-sm sm:text-base">${tile.name}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">${tile.desc || 'عقار استثماري'}</div>
+          </div>
+        </div>`;
+
+      if (tile.group && COLOR_GROUPS[tile.group]) {
+        html += `<span class="px-2.5 py-1 rounded-full text-xs font-extrabold text-white shadow-sm" style="background:${COLOR_GROUPS[tile.group].hex}">${COLOR_GROUPS[tile.group].name}</span>`;
+      }
+      html += `</div>`;
+
+      if (tile.price) {
+        html += `<div class="grid grid-cols-2 gap-2 mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs">
+          <div>السعر: <strong class="text-emerald-600 dark:text-emerald-400">$${tile.price}</strong></div>
+          <div>المالك: <strong>${ownerPlayer ? `${ownerPlayer.avatar} ${ownerPlayer.name}` : 'متاح للشراء'}</strong></div>`;
+
+        if (tile.type === 'property' && tile.rent) {
+          const buildCost = COLOR_GROUPS[tile.group].buildCost;
+          html += `<div>إيجار أساسي: <strong>$${tile.rent[0]}</strong></div>
+                   <div>تكلفة المنزل/الفندق: <strong>$${buildCost}</strong></div>
+                   <div>منازل/فنادق: <strong>${own?.houses >= 5 ? '🏨 فندق' : (own?.houses || 0)}</strong></div>
+                   <div>الإيجار الحالي: <strong class="text-amber-600 dark:text-amber-400">$${calculateRent(tileId, 0)}</strong></div>`;
+        } else if (tile.type === 'railroad') {
+          html += `<div class="col-span-2 text-[11px] text-slate-500 dark:text-slate-400">الإيجار: $25 (ميناء واحد) • $50 (ميناءان) • $100 (3 موانئ) • $200 (4 موانئ)</div>`;
+        } else if (tile.type === 'utility') {
+          html += `<div class="col-span-2 text-[11px] text-slate-500 dark:text-slate-400">الإيجار: مجموع النرد × 4 (أو × 10 عند امتلاك الشركتين)</div>`;
+        }
+        html += `</div>`;
+      }
+
+      container.innerHTML = html;
+    }
+
+    /* =========================================================================
+       6. تحديث قطع اللاعبين على اللوحة وبطاقات اللاعبين
+       ========================================================================= */
+    function renderTokens(hoppingPlayerId = null) {
+      const layer = document.getElementById('tokensLayer');
+      layer.innerHTML = '';
+
+      const activePlayers = state.players.filter(p => !p.bankrupt);
+      const currentPlayer = state.players[state.currentPlayerIndex];
+      const groupsByPos = {};
+      activePlayers.forEach(p => {
+        if (!groupsByPos[p.position]) groupsByPos[p.position] = [];
+        groupsByPos[p.position].push(p.id);
+      });
+
+      activePlayers.forEach(p => {
+        const list = groupsByPos[p.position] || [p.id];
+        const slot = list.indexOf(p.id);
+        const posPct = getTokenPercentPosition(p.position, slot, list.length);
+        const isTurnToken = !state.gameOver && currentPlayer && currentPlayer.id === p.id;
+
+        const token = document.createElement('div');
+        token.className = `player-token ${hoppingPlayerId === p.id ? 'hopping' : ''} ${isTurnToken ? 'active-player-glow' : ''}`;
+        token.style.left = posPct.left;
+        token.style.top = posPct.top;
+        token.style.backgroundColor = p.color;
+        token.title = `${p.name} ($${p.money})`;
+        token.innerHTML = SvgIcons.playerToken(p.avatar);
+        layer.appendChild(token);
+      });
+    }
+
+    function renderPlayersPanel() {
+      const list = document.getElementById('playersList');
+      document.getElementById('roundCounter').textContent = `الجولة ${state.round}`;
+      list.innerHTML = '';
+
+      state.players.forEach((p, idx) => {
+        const isCurrent = idx === state.currentPlayerIndex && !state.gameOver && !p.bankrupt;
+        const ownedCount = Object.values(state.tileOwnership).filter(o => o.ownerId === p.id).length;
+
+        const card = document.createElement('div');
+        card.id = `player-card-${p.id}`;
+        card.className = `relative rounded-xl p-2.5 sm:p-3 border transition ${
+          p.bankrupt
+            ? 'opacity-50 bg-slate-100 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800'
+            : isCurrent
+              ? 'bg-emerald-500/12 dark:bg-emerald-500/18 border-emerald-500 shadow-sm ring-1 ring-emerald-500/40'
+              : 'bg-slate-50/90 dark:bg-slate-800/65 border-slate-200 dark:border-slate-700/70'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 border-2 border-white shadow" style="background:${p.color}">
+                ${SvgIcons.playerToken(p.avatar)}
+              </span>
+              <div class="truncate">
+                <div class="font-extrabold text-xs sm:text-sm truncate flex items-center gap-1">
+                  <span>${p.name}</span>
+                  ${p.isAI ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-bold">AI</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                  ${p.bankrupt ? '💀 مفلس' : p.inJail ? '⛓️ في السجن' : `📍 ${BOARD_TILES[p.position].name}`}
+                </div>
+              </div>
+            </div>
+            <div class="text-left shrink-0">
+              <div class="font-black text-xs sm:text-sm text-emerald-600 dark:text-emerald-400">$${p.money.toLocaleString()}</div>
+              <div class="text-[10px] text-slate-400">${ownedCount} عقار</div>
+            </div>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+    }
+
+    function showMoneyDeltaFeedback(playerId, delta) {
+      const card = document.getElementById(`player-card-${playerId}`);
+      if (!card || delta === 0) return;
+      const badge = document.createElement('span');
+      const positive = delta > 0;
+      badge.className = `money-delta-badge pointer-events-none absolute -top-2 left-3 z-20 px-2 py-0.5 rounded-full text-[11px] font-black shadow ${
+        positive
+          ? 'bg-emerald-500 text-white'
+          : 'bg-rose-500 text-white'
+      }`;
+      badge.textContent = `${positive ? '+' : '-'}$${Math.abs(delta).toLocaleString()}`;
+      card.appendChild(badge);
+      setTimeout(() => badge.remove(), 1500);
+    }
+
+    function addLog(msg, badgeColor = 'bg-slate-500') {
+      const logEl = document.getElementById('gameLog');
+      const item = document.createElement('div');
+      const timeStr = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+      item.className = 'flex items-start gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800';
+      item.innerHTML = `
+        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 ${badgeColor}"></span>
+        <div class="flex-1 leading-snug text-slate-700 dark:text-slate-200">${msg}</div>
+        <span class="text-[10px] text-slate-400 shrink-0">${timeStr}</span>
+      `;
+      logEl.prepend(item);
+    }
+
+    /* =========================================================================
+       7. منطق حساب الإيجار والملكية والبناء
+       ========================================================================= */
+    function hasColorMonopoly(playerId, groupKey) {
+      const groupTiles = BOARD_TILES.filter(t => t.type === 'property' && t.group === groupKey);
+      return groupTiles.length > 0 && groupTiles.every(t => state.tileOwnership[t.id]?.ownerId === playerId);
+    }
+
+    function calculateRent(tileId, diceSum = 0) {
+      const tile = BOARD_TILES[tileId];
+      const own = state.tileOwnership[tileId];
+      if (!own || own.ownerId === null || own.ownerId === undefined) return 0;
+
+      const ownerId = own.ownerId;
+      if (tile.type === 'property') {
+        const houses = own.houses || 0;
+        if (houses > 0) {
+          return tile.rent[houses] || tile.rent[tile.rent.length - 1];
+        }
+        const base = tile.rent[0];
+        return hasColorMonopoly(ownerId, tile.group) ? base * 2 : base;
+      }
+
+      if (tile.type === 'railroad') {
+        const count = BOARD_TILES.filter(t => t.type === 'railroad' && state.tileOwnership[t.id]?.ownerId === ownerId).length;
+        return 25 * Math.pow(2, Math.max(0, count - 1));
+      }
+
+      if (tile.type === 'utility') {
+        const count = BOARD_TILES.filter(t => t.type === 'utility' && state.tileOwnership[t.id]?.ownerId === ownerId).length;
+        const mult = count >= 2 ? 10 : 4;
+        const totalDice = diceSum > 0 ? diceSum : 7;
+        return totalDice * mult;
+      }
+
+      return 0;
+    }
+
+    function getBuildableTilesForPlayer(playerId) {
+      return BOARD_TILES.filter(tile => {
+        if (tile.type !== 'property') return false;
+        const own = state.tileOwnership[tile.id];
+        if (!own || own.ownerId !== playerId) return false;
+        if (!hasColorMonopoly(playerId, tile.group)) return false;
+        const houses = own.houses || 0;
+        if (houses >= 5) return false; // فندق هو الحد الأقصى
+        const cost = COLOR_GROUPS[tile.group].buildCost;
+        return state.players.find(p => p.id === playerId)?.money >= cost;
+      });
+    }
+
+    /* =========================================================================
+       8. تحديث أزرار التحكم وحالة الدور
+       ========================================================================= */
+    function updateControlsState() {
+      const currentPlayer = state.players[state.currentPlayerIndex];
+      const canActRemote = OnlineMultiplayer.canLocalPlayerAct();
+      const isHumanTurn = currentPlayer && !currentPlayer.isAI && !currentPlayer.bankrupt && !state.gameOver && !state.isAnimating && canActRemote;
+
+      const tile = currentPlayer ? BOARD_TILES[currentPlayer.position] : null;
+      const canBuy = isHumanTurn && state.hasRolled && tile && tile.price && !state.tileOwnership[tile.id] && currentPlayer.money >= tile.price;
+      const buildable = isHumanTurn ? getBuildableTilesForPlayer(currentPlayer.id) : [];
+      const canBuild = isHumanTurn && buildable.length > 0;
+      const canRoll = isHumanTurn && !state.hasRolled;
+      const canEndTurn = isHumanTurn && state.hasRolled;
+
+      const setBtn = (ids, enabled) => {
+        ids.forEach(id => {
+          const btn = document.getElementById(id);
+          if (btn) btn.disabled = !enabled;
+        });
+      };
+
+      setBtn(['rollDiceBtn', 'mobileRollBtn'], canRoll);
+      setBtn(['buyPropBtn', 'mobileBuyBtn'], canBuy);
+      setBtn(['buildBtn', 'mobileBuildBtn'], canBuild);
+      setBtn(['endTurnBtn', 'mobileEndTurnBtn'], canEndTurn);
+
+      const banner = document.getElementById('turnBanner');
+      if (state.gameOver) {
+        const winner = state.players.find(p => !p.bankrupt);
+        banner.textContent = winner ? `🏆 الفائز: ${winner.avatar} ${winner.name}` : 'انتهت اللعبة';
+      } else if (currentPlayer) {
+        const turnTag = state.online.active && !canActRemote ? ' (بانتظار دور صديقك)' : '';
+        banner.textContent = `${currentPlayer.avatar} دور ${currentPlayer.name} ${currentPlayer.isAI ? '(ذكاء اصطناعي)' : ''}${turnTag}`;
+      }
+    }
+
+    /* =========================================================================
+       9. حركة اللاعب خطوة بخطوة على اللوحة ومعالجة الخانات
+       ========================================================================= */
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function rollDiceAnimation() {
+      SoundEngine.roll();
+      const d1El = document.getElementById('die1');
+      const d2El = document.getElementById('die2');
+      d1El.classList.add('dice-rolling');
+      d2El.classList.add('dice-rolling');
+
+      const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+      for (let i = 0; i < 7; i++) {
+        d1El.textContent = faces[Math.floor(Math.random() * 6)];
+        d2El.textContent = faces[Math.floor(Math.random() * 6)];
+        await sleep(65);
+      }
+
+      const v1 = Math.floor(Math.random() * 6) + 1;
+      const v2 = Math.floor(Math.random() * 6) + 1;
+      d1El.textContent = faces[v1 - 1];
+      d2El.textContent = faces[v2 - 1];
+
+      d1El.classList.remove('dice-rolling');
+      d2El.classList.remove('dice-rolling');
+      return { v1, v2, sum: v1 + v2, isDouble: v1 === v2 };
+    }
+
+    async function movePlayerSteps(player, steps, collectGo = true) {
+      const dir = steps >= 0 ? 1 : -1;
+      const absSteps = Math.abs(steps);
+
+      for (let s = 0; s < absSteps; s++) {
+        const prevPos = player.position;
+        player.position = (player.position + dir + 40) % 40;
+        if (dir > 0 && collectGo && prevPos > player.position && player.position !== 0) {
+          player.money += 200;
+          SoundEngine.buy();
+          addLog(`🚀 مرّ <strong>${player.name}</strong> بنقطة البداية وقبض <strong class="text-emerald-500">+$200</strong>`, 'bg-emerald-500');
+          renderPlayersPanel();
+        }
+        SoundEngine.step();
+        renderTokens(player.id);
+        await sleep(170);
+      }
+
+      // إذا وقف مباشرة على نقطة البداية
+      if (collectGo && player.position === 0 && dir > 0) {
+        player.money += 200;
+        SoundEngine.buy();
+        addLog(`🚀 وقف <strong>${player.name}</strong> على نقطة البداية وقبض <strong class="text-emerald-500">+$200</strong>`, 'bg-emerald-500');
+        renderPlayersPanel();
+      }
+      renderTokens(null);
+      inspectTile(player.position);
+    }
+
+    async function sendToJail(player) {
+      player.position = 10;
+      player.inJail = true;
+      player.jailTurns = 0;
+      SoundEngine.rent();
+      renderTokens(player.id);
+      renderPlayersPanel();
+      inspectTile(10);
+      addLog(`⛓️ تم نقل <strong>${player.name}</strong> إلى السجن!`, 'bg-rose-500');
+      await sleep(300);
+      renderTokens(null);
+    }
+
+    function adjustMoney(player, delta, reasonText = '') {
+      player.money += delta;
+      if (delta > 0) {
+        SoundEngine.buy();
+      } else if (delta < 0) {
+        SoundEngine.rent();
+      }
+      renderPlayersPanel();
+      showMoneyDeltaFeedback(player.id, delta);
+      checkBankruptcy(player, reasonText);
+    }
+
+    function checkBankruptcy(player, reasonText = '') {
+      if (player.money < 0 && !player.bankrupt) {
+        player.bankrupt = true;
+        SoundEngine.loss();
+        // تحرير عقارات اللاعب المفلس
+        Object.keys(state.tileOwnership).forEach(tileId => {
+          if (state.tileOwnership[tileId]?.ownerId === player.id) {
+            delete state.tileOwnership[tileId];
+          }
+        });
+        refreshTileOwnershipBadges();
+        renderTokens();
+        renderPlayersPanel();
+        addLog(`💀 أشهر <strong>${player.name}</strong> إفلاسه${reasonText ? ` (${reasonText})` : ''} وخرج من المنافسة!`, 'bg-rose-600');
+
+        const remaining = state.players.filter(p => !p.bankrupt);
+        if (remaining.length === 1) {
+          state.gameOver = true;
+          SoundEngine.win();
+          showWinnerModal(remaining[0]);
+        }
+      }
+    }
+
+    function showWinnerModal(winner) {
+      const body = document.getElementById('actionModalBody');
+      body.innerHTML = `
+        <div class="text-center py-2">
+          <div class="text-5xl mb-3">🏆</div>
+          <h3 class="text-2xl font-black text-amber-500 mb-1">مبروك الفوز!</h3>
+          <p class="text-base font-extrabold text-slate-900 dark:text-white mb-2">${winner.avatar} ${winner.name}</p>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-5">سيطر على السوق العقاري وبقي صامداً برصيد <strong class="text-emerald-500">$${winner.money.toLocaleString()}</strong>!</p>
+          <button id="playAgainWinnerBtn" type="button" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-600 text-white font-black text-sm shadow-lg">
+            🔄 بدء مباراة جديدة
+          </button>
+        </div>
+      `;
+      openModal('actionModal');
+      document.getElementById('playAgainWinnerBtn').onclick = () => {
+        closeModal('actionModal');
+        openSetupModal();
+      };
+    }
+
+    async function handleTileLanding(player, diceSum) {
+      if (state.gameOver || player.bankrupt) return;
+      const tile = BOARD_TILES[player.position];
+      inspectTile(tile.id);
+
+      if (tile.type === 'go_to_jail') {
+        await sendToJail(player);
+        return;
+      }
+
+      if (tile.type === 'tax') {
+        addLog(`💸 دفع <strong>${player.name}</strong> ضريبة (${tile.name}) بقيمة <strong class="text-rose-500">-$${tile.amount}</strong>`, 'bg-amber-500');
+        adjustMoney(player, -tile.amount, tile.name);
+        return;
+      }
+
+      if (tile.type === 'chance' || tile.type === 'chest') {
+        const isChance = tile.type === 'chance';
+        const deck = isChance ? CHANCE_CARDS : CHEST_CARDS;
+        const card = deck[Math.floor(Math.random() * deck.length)];
+        SoundEngine.card();
+        addLog(`${isChance ? '🍀' : '📦'} سحب <strong>${player.name}</strong> بطاقة (${tile.name}): <em>${card.text}</em>`, 'bg-purple-500');
+
+        if (!player.isAI) {
+          await showCardModal(tile.name, card.text, tile.icon);
+        } else {
+          await sleep(650);
+        }
+
+        if (card.type === 'money') {
+          adjustMoney(player, card.amount, card.text);
+        } else if (card.type === 'go_jail') {
+          await sendToJail(player);
+        } else if (card.type === 'move_rel') {
+          await movePlayerSteps(player, card.steps, true);
+          await handleTileLanding(player, diceSum);
+        } else if (card.type === 'move_to') {
+          const stepsForward = (card.target - player.position + 40) % 40;
+          if (stepsForward > 0) {
+            await movePlayerSteps(player, stepsForward, card.collectGo);
+          } else if (card.target === 0 && card.collectGo) {
+            player.money += 200;
+            renderPlayersPanel();
+          }
+          await handleTileLanding(player, diceSum);
+        }
+        return;
+      }
+
+      if (tile.price) {
+        const own = state.tileOwnership[tile.id];
+        if (!own) {
+          // عقار غير مملوك
+          if (player.isAI) {
+            await handleAIDecisionOnBuy(player, tile);
+          } else if (player.money >= tile.price) {
+            await promptHumanBuy(player, tile);
+          } else {
+            addLog(`ℹ️ رصيد <strong>${player.name}</strong> غير كافٍ لشراء <strong>${tile.name}</strong> ($${tile.price})`, 'bg-slate-400');
+          }
+        } else if (own.ownerId !== player.id) {
+          // دفع إيجار للمالك
+          const owner = state.players.find(p => p.id === own.ownerId && !p.bankrupt);
+          if (owner) {
+            const rent = calculateRent(tile.id, diceSum);
+            addLog(`🏠 دفع <strong>${player.name}</strong> إيجاراً قدره <strong class="text-rose-500">$${rent}</strong> إلى <strong>${owner.name}</strong> مقابل <strong>${tile.name}</strong>`, 'bg-rose-500');
+            owner.money += rent;
+            adjustMoney(player, -rent, `إيجار ${tile.name}`);
+            renderPlayersPanel();
+          }
+        }
+      }
+    }
+
+    function showCardModal(title, text, icon) {
+      return new Promise(resolve => {
+        const body = document.getElementById('actionModalBody');
+        body.innerHTML = `
+          <div class="text-center">
+            <div class="text-4xl mb-2">${icon}</div>
+            <div class="text-xs font-extrabold uppercase tracking-wider text-purple-600 dark:text-purple-400 mb-1">${title}</div>
+            <p class="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-relaxed mb-5">${text}</p>
+            <button id="cardContinueBtn" type="button" class="game-btn w-full py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-black text-sm">
+              متابعة
+            </button>
+          </div>
+        `;
+        openModal('actionModal');
+        document.getElementById('cardContinueBtn').onclick = () => {
+          closeModal('actionModal');
+          resolve();
+        };
+      });
+    }
+
+    function promptHumanBuy(player, tile) {
+      return new Promise(resolve => {
+        const body = document.getElementById('actionModalBody');
+        const groupInfo = tile.group ? COLOR_GROUPS[tile.group] : null;
+        body.innerHTML = `
+          <div>
+            ${groupInfo ? `<div class="h-3 w-full rounded-full mb-3" style="background:${groupInfo.hex}"></div>` : ''}
+            <div class="flex items-center gap-3 mb-3">
+              <span class="text-3xl">${tile.icon}</span>
+              <div>
+                <h3 class="text-lg font-black text-slate-900 dark:text-white">${tile.name}</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">عقار متاح للاستثمار</p>
+              </div>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 mb-4 text-xs sm:text-sm space-y-1">
+              <div class="flex justify-between"><span>سعر الشراء:</span><strong class="text-emerald-600 dark:text-emerald-400">$${tile.price}</strong></div>
+              <div class="flex justify-between"><span>رصيدك الحالي:</span><strong>$${player.money}</strong></div>
+              ${tile.rent ? `<div class="flex justify-between"><span>الإيجار الأساسي:</span><strong>$${tile.rent[0]}</strong></div>` : ''}
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button id="confirmBuyModalBtn" type="button" class="game-btn py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm">
+                ✅ شراء ($${tile.price})
+              </button>
+              <button id="skipBuyModalBtn" type="button" class="game-btn py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-sm">
+                تجاهل
+              </button>
+            </div>
+          </div>
+        `;
+        openModal('actionModal');
+        document.getElementById('confirmBuyModalBtn').onclick = () => {
+          executeBuyProperty(player, tile);
+          closeModal('actionModal');
+          resolve();
+        };
+        document.getElementById('skipBuyModalBtn').onclick = () => {
+          addLog(`⏭️ فضّل <strong>${player.name}</strong> عدم شراء <strong>${tile.name}</strong>`, 'bg-slate-400');
+          closeModal('actionModal');
+          resolve();
+        };
+      });
+    }
+
+    function executeBuyProperty(player, tile) {
+      if (state.tileOwnership[tile.id] || player.money < tile.price) return false;
+      player.money -= tile.price;
+      state.tileOwnership[tile.id] = { ownerId: player.id, houses: 0 };
+      SoundEngine.buy();
+      refreshTileOwnershipBadges();
+      renderPlayersPanel();
+      showMoneyDeltaFeedback(player.id, -tile.price);
+      inspectTile(tile.id);
+      addLog(`🏠 اشترى <strong>${player.name}</strong> العقار <strong>${tile.name}</strong> مقابل <strong class="text-emerald-500">$${tile.price}</strong>`, 'bg-emerald-500');
+      return true;
+    }
+
+    /* =========================================================================
+       10. نافذة الترقية وبناء المنازل والفنادق
+       ========================================================================= */
+    function openBuildModal() {
+      const player = state.players[state.currentPlayerIndex];
+      if (!player || player.bankrupt) return;
+      const buildable = getBuildableTilesForPlayer(player.id);
+      const body = document.getElementById('actionModalBody');
+
+      let itemsHtml = '';
+      if (buildable.length === 0) {
+        itemsHtml = `<p class="text-sm text-slate-500 dark:text-slate-400 text-center py-4">لا تتوفر عقارات جاهزة للبناء حالياً (يجب امتلاك كامل المجموعة اللونية وتوفر الرصيد).</p>`;
+      } else {
+        itemsHtml = buildable.map(tile => {
+          const own = state.tileOwnership[tile.id];
+          const cost = COLOR_GROUPS[tile.group].buildCost;
+          const nextLevel = (own.houses || 0) + 1;
+          const label = nextLevel === 5 ? '🏨 بناء فندق' : `🏠 بناء منزل (${nextLevel}/4)`;
+          return `
+            <div class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <div>
+                <div class="font-extrabold text-sm">${tile.icon} ${tile.name}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">الحالي: ${own.houses ? (own.houses >= 5 ? 'فندق' : `${own.houses} منزل`) : 'بدون مباني'} • التكلفة: $${cost}</div>
+              </div>
+              <button type="button" data-build-tile="${tile.id}" class="build-confirm-btn game-btn px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shrink-0">
+                ${label}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      body.innerHTML = `
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-black">🏗️ ترقية العقارات والبناء</h3>
+            <span class="text-xs font-extrabold text-emerald-500">رصيدك: $${player.money}</span>
+          </div>
+          <div class="space-y-2.5 max-h-72 overflow-y-auto custom-scroll mb-4">${itemsHtml}</div>
+          <button id="closeBuildModalBtn" type="button" class="game-btn w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold text-sm">إغلاق</button>
+        </div>
+      `;
+
+      openModal('actionModal');
+      document.getElementById('closeBuildModalBtn').onclick = () => closeModal('actionModal');
+
+      body.querySelectorAll('.build-confirm-btn').forEach(btn => {
+        btn.onclick = () => {
+          const tId = Number(btn.getAttribute('data-build-tile'));
+          executeBuildOnTile(player, tId);
+          closeModal('actionModal');
+          updateControlsState();
+        };
+      });
+    }
+
+    function executeBuildOnTile(player, tileId) {
+      const tile = BOARD_TILES[tileId];
+      const own = state.tileOwnership[tileId];
+      if (!tile || !own || own.ownerId !== player.id) return false;
+      const cost = COLOR_GROUPS[tile.group].buildCost;
+      if (player.money < cost || own.houses >= 5) return false;
+
+      player.money -= cost;
+      own.houses = (own.houses || 0) + 1;
+      SoundEngine.buy();
+      refreshTileOwnershipBadges();
+      renderPlayersPanel();
+      showMoneyDeltaFeedback(player.id, -cost);
+      inspectTile(tileId);
+      const desc = own.houses >= 5 ? 'فندقاً 🏨' : `منزلاً 🏠 (${own.houses}/4)`;
+      addLog(`🏗️ بنى <strong>${player.name}</strong> ${desc} في <strong>${tile.name}</strong> مقابل <strong class="text-sky-500">-$${cost}</strong>`, 'bg-sky-500');
+      return true;
+    }
+
+    /* =========================================================================
+       11. الذكاء الاصطناعي (AI) وإدارة الأدوار
+       ========================================================================= */
+    async function handleAIDecisionOnBuy(player, tile) {
+      await sleep(350);
+      const diff = state.aiDifficulty;
+      // في المستوى الصعب يشتري بذكاء ويحتفظ باحتياطي نقدي، وفي السهل يشتري أحياناً بتردد
+      const reserve = diff === 'hard' ? 220 : diff === 'medium' ? 120 : 40;
+      const canAffordComfortably = (player.money - tile.price) >= reserve;
+      const chanceToBuy = diff === 'hard' ? (canAffordComfortably ? 0.92 : 0.35)
+                        : diff === 'medium' ? (canAffordComfortably ? 0.82 : 0.45)
+                        : (player.money >= tile.price ? 0.65 : 0);
+
+      if (player.money >= tile.price && Math.random() < chanceToBuy) {
+        executeBuyProperty(player, tile);
+      } else {
+        addLog(`🤖 قرر <strong>${player.name}</strong> عدم شراء <strong>${tile.name}</strong>`, 'bg-slate-400');
+      }
+    }
+
+    async function handleAIBuildPhase(player) {
+      const buildable = getBuildableTilesForPlayer(player.id);
+      for (const tile of buildable) {
+        const cost = COLOR_GROUPS[tile.group].buildCost;
+        const minCash = state.aiDifficulty === 'hard' ? 300 : 180;
+        if (player.money - cost >= minCash) {
+          executeBuildOnTile(player, tile.id);
+          await sleep(250);
+        }
+      }
+    }
+
+    async function runAITurn(player) {
+      if (state.gameOver || player.bankrupt) return;
+      state.isAnimating = true;
+      updateControlsState();
+      await sleep(550);
+
+      // معالجة حالة السجن للذكاء الاصطناعي
+      if (player.inJail) {
+        if (player.money >= 50 && state.aiDifficulty !== 'easy') {
+          adjustMoney(player, -50, 'غرامة فك السجن');
+          player.inJail = false;
+          player.jailTurns = 0;
+          addLog(`🔓 دفع <strong>${player.name}</strong> غرامة $50 وخرج من السجن`, 'bg-amber-500');
+          renderPlayersPanel();
+        } else {
+          player.jailTurns = (player.jailTurns || 0) + 1;
+          const dice = await rollDiceAnimation();
+          addLog(`🎲 رمى <strong>${player.name}</strong> النرد في السجن: (${dice.v1} + ${dice.v2})`, 'bg-indigo-500');
+          if (dice.isDouble || player.jailTurns >= 3) {
+            player.inJail = false;
+            player.jailTurns = 0;
+            addLog(`🎉 خرج <strong>${player.name}</strong> من السجن!`, 'bg-emerald-500');
+            await movePlayerSteps(player, dice.sum, true);
+            await handleTileLanding(player, dice.sum);
+          }
+          state.isAnimating = false;
+          state.hasRolled = true;
+          await sleep(500);
+          advanceToNextPlayer();
+          return;
+        }
+      }
+
+      const dice = await rollDiceAnimation();
+      state.hasRolled = true;
+      addLog(`🎲 رمى <strong>${player.name}</strong> النرد وحصل على <strong>${dice.sum}</strong> (${dice.v1} + ${dice.v2})`, 'bg-amber-500');
+
+      await movePlayerSteps(player, dice.sum, true);
+      await handleTileLanding(player, dice.sum);
+      await handleAIBuildPhase(player);
+
+      state.isAnimating = false;
+      updateControlsState();
+
+      if (!state.gameOver) {
+        await sleep(600);
+        advanceToNextPlayer();
+      }
+    }
+
+    async function handleHumanRollDice() {
+      const player = state.players[state.currentPlayerIndex];
+      if (!player || player.isAI || player.bankrupt || state.hasRolled || state.isAnimating || state.gameOver) return;
+
+      state.isAnimating = true;
+      updateControlsState();
+
+      // إذا كان في السجن
+      if (player.inJail) {
+        player.jailTurns = (player.jailTurns || 0) + 1;
+        const dice = await rollDiceAnimation();
+        addLog(`🎲 رمى <strong>${player.name}</strong> النرد في السجن: (${dice.v1} + ${dice.v2})`, 'bg-indigo-500');
+        if (dice.isDouble || player.jailTurns >= 3) {
+          if (!dice.isDouble && player.jailTurns >= 3 && player.money >= 50) {
+            adjustMoney(player, -50, 'رسوم الخروج بعد 3 محاولات');
+          }
+          player.inJail = false;
+          player.jailTurns = 0;
+          addLog(`🎉 خرج <strong>${player.name}</strong> من السجن وتحرك ${dice.sum} خانات!`, 'bg-emerald-500');
+          await movePlayerSteps(player, dice.sum, true);
+          await handleTileLanding(player, dice.sum);
+        } else {
+          addLog(`⛓️ بقي <strong>${player.name}</strong> في السجن (محاولة ${player.jailTurns}/3)`, 'bg-slate-500');
+        }
+        state.hasRolled = true;
+        state.isAnimating = false;
+        updateControlsState();
+        return;
+      }
+
+      const dice = await rollDiceAnimation();
+      state.hasRolled = true;
+      addLog(`🎲 رمى <strong>${player.name}</strong> النرد وحصل على <strong>${dice.sum}</strong> (${dice.v1} + ${dice.v2})`, 'bg-amber-500');
+
+      await movePlayerSteps(player, dice.sum, true);
+      await handleTileLanding(player, dice.sum);
+
+      state.isAnimating = false;
+      updateControlsState();
+      OnlineMultiplayer.syncNow();
+    }
+
+    function handleHumanBuyCurrentTile() {
+      const player = state.players[state.currentPlayerIndex];
+      if (!player || player.isAI || !state.hasRolled || !OnlineMultiplayer.canLocalPlayerAct()) return;
+      const tile = BOARD_TILES[player.position];
+      if (tile && tile.price && !state.tileOwnership[tile.id]) {
+        executeBuyProperty(player, tile);
+        updateControlsState();
+        OnlineMultiplayer.syncNow();
+      }
+    }
+
+    function advanceToNextPlayer() {
+      if (state.gameOver) return;
+      const active = state.players.filter(p => !p.bankrupt);
+      if (active.length <= 1) return;
+
+      let nextIdx = (state.currentPlayerIndex + 1) % state.players.length;
+      let loops = 0;
+      while (state.players[nextIdx].bankrupt && loops < state.players.length) {
+        nextIdx = (nextIdx + 1) % state.players.length;
+        loops++;
+      }
+
+      if (nextIdx <= state.currentPlayerIndex) {
+        state.round += 1;
+      }
+
+      state.currentPlayerIndex = nextIdx;
+      state.hasRolled = false;
+      renderPlayersPanel();
+      updateControlsState();
+      OnlineMultiplayer.syncNow();
+
+      const nextPlayer = state.players[state.currentPlayerIndex];
+      inspectTile(nextPlayer.position);
+      if (nextPlayer.isAI && !state.online.active) {
+        runAITurn(nextPlayer);
+      }
+    }
+
+    /* =========================================================================
+       12. إعداد اللعبة الجديدة والنوافذ والسمات
+       ========================================================================= */
+    function openModal(id) {
+      const m = document.getElementById(id);
+      if (m) {
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      if (m) {
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+    }
+
+    function initDefaultSetupConfigs() {
+      const defaults = [
+        { name: 'أنت', isAI: false, avatar: '👑', color: '#10b981' },
+        { name: 'طارق (AI)', isAI: true, avatar: '🦅', color: '#3b82f6' },
+        { name: 'ليلى (AI)', isAI: true, avatar: '💎', color: '#f43f5e' },
+        { name: 'سالم (AI)', isAI: true, avatar: '🐪', color: '#f59e0b' }
+      ];
+      state.setupConfigs = defaults;
+    }
+
+    function renderSetupPlayerCards() {
+      const container = document.getElementById('playerSetupCards');
+      container.innerHTML = '';
+
+      for (let i = 0; i < state.setupPlayerCount; i++) {
+        const cfg = state.setupConfigs[i];
+        const card = document.createElement('div');
+        card.className = 'p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5';
+
+        const avatarSelectHtml = AVATAR_OPTIONS.map(av =>
+          `<button type="button" data-p="${i}" data-av="${av}" class="av-pick w-7 h-7 rounded-lg text-sm flex items-center justify-center ${cfg.avatar === av ? 'bg-emerald-500 text-white ring-2 ring-emerald-400' : 'bg-white dark:bg-slate-900'}">${av}</button>`
+        ).join('');
+
+        const colorSelectHtml = COLOR_OPTIONS.map(col =>
+          `<button type="button" data-p="${i}" data-col="${col.hex}" class="col-pick w-5 h-5 rounded-full border-2 ${cfg.color === col.hex ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'}" style="background:${col.hex}" title="${col.name}"></button>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="flex items-center gap-2 flex-1 min-w-[150px]">
+            <input type="text" data-p="${i}" value="${cfg.name}" maxlength="16"
+              class="name-input w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-xs sm:text-sm font-bold focus:outline-none focus:border-emerald-500" />
+            <button type="button" data-p="${i}" class="ai-toggle px-2.5 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${cfg.isAI ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'}">
+              ${cfg.isAI ? '🤖 AI' : '🧑 بشري'}
+            </button>
+          </div>
+          <div class="flex items-center gap-1 flex-wrap">${avatarSelectHtml}</div>
+          <div class="flex items-center gap-1.5">${colorSelectHtml}</div>
+        `;
+        container.appendChild(card);
+      }
+
+      container.querySelectorAll('.name-input').forEach(inp => {
+        inp.oninput = (e) => {
+          const idx = Number(e.target.getAttribute('data-p'));
+          state.setupConfigs[idx].name = e.target.value.trim() || `لاعب ${idx + 1}`;
+        };
+      });
+
+      container.querySelectorAll('.ai-toggle').forEach(btn => {
+        btn.onclick = (e) => {
+          const idx = Number(e.currentTarget.getAttribute('data-p'));
+          state.setupConfigs[idx].isAI = !state.setupConfigs[idx].isAI;
+          renderSetupPlayerCards();
+        };
+      });
+
+      container.querySelectorAll('.av-pick').forEach(btn => {
+        btn.onclick = (e) => {
+          const idx = Number(e.currentTarget.getAttribute('data-p'));
+          state.setupConfigs[idx].avatar = e.currentTarget.getAttribute('data-av');
+          renderSetupPlayerCards();
+        };
+      });
+
+      container.querySelectorAll('.col-pick').forEach(btn => {
+        btn.onclick = (e) => {
+          const idx = Number(e.currentTarget.getAttribute('data-p'));
+          state.setupConfigs[idx].color = e.currentTarget.getAttribute('data-col');
+          renderSetupPlayerCards();
+        };
+      });
+    }
+
+    function openSetupModal() {
+      renderSetupPlayerCards();
+      openModal('setupModal');
+    }
+
+    function startNewMatch() {
+      state.players = [];
+      for (let i = 0; i < state.setupPlayerCount; i++) {
+        const cfg = state.setupConfigs[i];
+        state.players.push({
+          id: i,
+          name: cfg.name || `لاعب ${i + 1}`,
+          isAI: cfg.isAI,
+          avatar: cfg.avatar,
+          color: cfg.color,
+          money: 1500,
+          position: 0,
+          inJail: false,
+          jailTurns: 0,
+          bankrupt: false
+        });
+      }
+
+      state.currentPlayerIndex = 0;
+      state.round = 1;
+      state.hasRolled = false;
+      state.isAnimating = false;
+      state.gameOver = false;
+      state.tileOwnership = {};
+
+      document.getElementById('gameLog').innerHTML = '';
+      refreshTileOwnershipBadges();
+      renderTokens();
+      renderPlayersPanel();
+      inspectTile(0);
+      updateControlsState();
+      closeModal('setupModal');
+
+      addLog(`🚀 بدأت مباراة جديدة في <strong>مونوبولي العرب</strong> (${state.players.length} لاعبين، صعوبة AI: ${state.aiDifficulty === 'hard' ? 'صعب' : state.aiDifficulty === 'medium' ? 'متوسط' : 'سهل'})`, 'bg-emerald-500');
+
+      const firstPlayer = state.players[0];
+      if (firstPlayer.isAI) {
+        runAITurn(firstPlayer);
+      }
+    }
+
+    function initThemeAndSoundControls() {
+      const htmlEl = document.documentElement;
+      const themeBtn = document.getElementById('themeToggleBtn');
+      const themeIcon = document.getElementById('themeIcon');
+      const themeLabel = document.getElementById('themeLabel');
+
+      const updateThemeUI = () => {
+        const isDark = htmlEl.classList.contains('dark');
+        if (themeIcon) themeIcon.textContent = isDark ? '☀️' : '🌙';
+        if (themeLabel) themeLabel.textContent = isDark ? 'نهاري' : 'ليلي';
+      };
+
+      if (themeBtn) {
+        themeBtn.onclick = () => {
+          htmlEl.classList.toggle('dark');
+          updateThemeUI();
+        };
+      }
+      updateThemeUI();
+
+      const soundBtn = document.getElementById('soundToggleBtn');
+      const soundIcon = document.getElementById('soundIcon');
+      const soundLabel = document.getElementById('soundLabel');
+
+      if (soundBtn) {
+        soundBtn.onclick = () => {
+          const next = !SoundEngine.isEnabled();
+          SoundEngine.setEnabled(next);
+          if (soundIcon) soundIcon.textContent = next ? '🔊' : '🔇';
+          if (soundLabel) soundLabel.textContent = next ? 'الصوت مفعل' : 'الصوت مكتوم';
+        };
+      }
+    }
+
+    function bindEvents() {
+      const safeOnClick = (id, handler) => {
+        const el = document.getElementById(id);
+        if (el) el.onclick = handler;
+      };
+
+      ['rollDiceBtn', 'mobileRollBtn'].forEach(id => {
+        safeOnClick(id, handleHumanRollDice);
+      });
+      ['buyPropBtn', 'mobileBuyBtn'].forEach(id => {
+        safeOnClick(id, handleHumanBuyCurrentTile);
+      });
+      ['buildBtn', 'mobileBuildBtn'].forEach(id => {
+        safeOnClick(id, openBuildModal);
+      });
+      ['endTurnBtn', 'mobileEndTurnBtn'].forEach(id => {
+        safeOnClick(id, () => {
+          if (!state.isAnimating && state.hasRolled) {
+            advanceToNextPlayer();
+          }
+        });
+      });
+
+      safeOnClick('newGameBtn', openSetupModal);
+      safeOnClick('closeSetupBtn', () => closeModal('setupModal'));
+      safeOnClick('startMatchBtn', startNewMatch);
+
+      safeOnClick('rulesBtn', () => openModal('rulesModal'));
+      safeOnClick('closeRulesBtn', () => closeModal('rulesModal'));
+      safeOnClick('okRulesBtn', () => closeModal('rulesModal'));
+
+      safeOnClick('clearLogBtn', () => {
+        const logEl = document.getElementById('gameLog');
+        if (logEl) logEl.innerHTML = '';
+      });
+
+      // أحداث نافذة اللعب مع صديق عن بُعد
+      safeOnClick('onlineRoomBtn', () => {
+        const fb = document.getElementById('onlineModalFeedback');
+        if (fb) fb.classList.add('hidden');
+        openModal('onlineRoomModal');
+      });
+      safeOnClick('closeOnlineRoomBtn', () => closeModal('onlineRoomModal'));
+
+      safeOnClick('createRemoteRoomBtn', async () => {
+        const nameVal = document.getElementById('remotePlayerNameInput')?.value || '';
+        const fb = document.getElementById('onlineModalFeedback');
+        const res = await OnlineMultiplayer.createRoom(nameVal);
+        if (res.ok) {
+          closeModal('onlineRoomModal');
+        } else if (fb) {
+          fb.className = 'p-2.5 rounded-xl text-xs font-bold bg-rose-500/15 text-rose-600 dark:text-rose-300';
+          fb.textContent = res.message || 'تعذر إنشاء الغرفة.';
+          fb.classList.remove('hidden');
+        }
+      });
+
+      safeOnClick('joinRemoteRoomBtn', async () => {
+        const codeVal = document.getElementById('joinRoomCodeInput')?.value || '';
+        const nameVal = document.getElementById('remotePlayerNameInput')?.value || '';
+        const fb = document.getElementById('onlineModalFeedback');
+        const res = await OnlineMultiplayer.joinRoom(codeVal, nameVal);
+        if (res.ok) {
+          closeModal('onlineRoomModal');
+        } else if (fb) {
+          fb.className = 'p-2.5 rounded-xl text-xs font-bold bg-rose-500/15 text-rose-600 dark:text-rose-300';
+          fb.textContent = res.message || 'تعذر الانضمام إلى الغرفة.';
+          fb.classList.remove('hidden');
+        }
+      });
+
+      safeOnClick('copyRoomCodeBtn', () => {
+        const code = state.online.roomCode;
+        if (!code) return;
+        const tempInput = document.createElement('input');
+        tempInput.value = code;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(tempInput);
+        addLog(`📋 تم نسخ رمز الغرفة <strong>${code}</strong> لإرساله لصديقك.`, 'bg-indigo-500');
+      });
+
+      safeOnClick('leaveRoomBtn', () => {
+        OnlineMultiplayer.leaveRoom();
+      });
+
+      document.querySelectorAll('.count-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.setupPlayerCount = Number(btn.getAttribute('data-count'));
+          document.querySelectorAll('.count-btn').forEach(b => {
+            b.classList.remove('border-emerald-500', 'bg-emerald-500/15');
+            b.classList.add('border-slate-200', 'dark:border-slate-700');
+          });
+          btn.classList.remove('border-slate-200', 'dark:border-slate-700');
+          btn.classList.add('border-emerald-500', 'bg-emerald-500/15');
+          renderSetupPlayerCards();
+        };
+      });
+
+      document.querySelectorAll('.diff-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.aiDifficulty = btn.getAttribute('data-diff');
+          document.querySelectorAll('.diff-btn').forEach(b => {
+            b.classList.remove('border-amber-500', 'bg-amber-500/15');
+            b.classList.add('border-slate-200', 'dark:border-slate-700');
+          });
+          btn.classList.remove('border-slate-200', 'dark:border-slate-700');
+          btn.classList.add('border-amber-500', 'bg-amber-500/15');
+        };
+      });
+
+      // إعادة حساب مواقع القطع عند تغيير حجم الشاشة أو التدوير
+      window.addEventListener('resize', () => {
+        renderTokens();
+      });
+    }
+
+    // تهيئة التطبيق عند التحميل
+    window.addEventListener('DOMContentLoaded', () => {
+      const pIcon = document.getElementById('playersHeaderIcon');
+      const iIcon = document.getElementById('inspectorHeaderIcon');
+      const lIcon = document.getElementById('logHeaderIcon');
+      if (pIcon) pIcon.innerHTML = SvgIcons.ui('players');
+      if (iIcon) iIcon.innerHTML = SvgIcons.ui('inspector');
+      if (lIcon) lIcon.innerHTML = SvgIcons.ui('log');
+      initThemeAndSoundControls();
+      initDefaultSetupConfigs();
+      renderBoardTiles();
+      bindEvents();
+      startNewMatch();
+    });
+  </script>
+</body>
+</html>
